@@ -79,3 +79,61 @@ Dashboard (continuar viendo, próximos estrenos e historial), biblioteca con sus
 1. ¿Subir la rama `mejora-v1` a GitHub como rama de prueba, o fusionarla en `main` para que el enlace de Pages y la app instalada reciban el arreglo?
 2. Al recargar con una serie abierta, ¿quiere que se reabra el detalle como ahora, o prefiere volver a la vista de debajo sin reabrirlo?
 3. ¿Quiere que la copia de seguridad incluya también las valoraciones por episodio (`episode_ratings`) y la lista de seguidos, o basta con la biblioteca como ahora?
+
+## Ronda 2 — traducción propia, copia completa y lo abierto sigue abierto
+
+Trabajo local en la rama `mejora-v2`, creada desde `origin/main` (Ronda 1 ya fusionada, PR #1). Sin push a GitHub, sin fusionar y sin tocar `main`.
+
+### Lo que pidió Víctor y cómo quedó
+
+1. **Si tiene algo abierto, al recargar sigue abierto.** Verificado el detalle de serie de la Ronda 1 (vista, filtro/orden/búsqueda de biblioteca, pestaña de comunidad, serie y pestaña de detalle se guardan y se reabren tras iniciar sesión). Además ahora también se recuerdan el episodio abierto y el perfil público abierto: al recargar se reabre el perfil si estaba, la serie en su pestaña y, encima, el episodio que estaba viendo. Al cerrar cualquiera de ellos se limpia su estado guardado. Si el episodio guardado ya no existe en la serie, no se abre nada roto.
+2. **La copia incluye TODO.** Ver abajo.
+3. **Traducción sin Google.** Ver abajo.
+
+### Traducción propia, sin Google Translate
+
+- **Fuera Google por completo:** eliminado el widget `google_translate_element`, su script de `translate.google.com` y sus estilos (`.goog-te-*`). Ya nada traduce la página entera, así que **HunterxHunter ya no se convierte en «Cazador x Cazador»**.
+- **La app pregunta el idioma:** la primera vez que entra sin idioma guardado aparece un modal claro — Español, English, Français, Deutsch, Italiano, Português o «Sin traducir / original» — explicando qué se traduce y qué no. En Perfil, la tarjeta «Traductor Global» pasa a ser **«Idioma del contenido»**, con selector para cambiarlo cuando quiera.
+- **La elección se mantiene:** se guarda en `localStorage` (clave global legible antes del login y clave por usuario) y además como campo **opcional nuevo `language`** en el documento `users/<uid>` de Firestore, con `merge: true`. Al iniciar sesión se lee de la cuenta si existe (así se mantiene entre dispositivos); si solo estaba en el dispositivo, se sube a la cuenta; los documentos antiguos sin `language` se leen igual y se pregunta una vez. La interfaz sigue en español; se traduce el contenido de las series.
+- **Qué se traduce:** títulos de episodios (en el detalle, en el modal de episodio, en «continuar viendo» y en próximos estrenos), sinopsis de episodios y sinopsis de la serie. **Qué no:** títulos de series (marcados además con `translate="no"` en detalle, biblioteca, buscar/descubrir, similares, dashboard, historial y perfil público) ni nombres de personas (comentarios, comunidad, perfil público). Los comentarios de usuarios tampoco se traducen.
+- **Original siempre a mano:** junto a cada título de episodio traducido aparece en pequeño «Original: …»; en las sinopsis traducidas hay botón **«Ver original»** que despliega el texto original saneado.
+- **Motor sin clave ni servidor:** MyMemory (`api.mymemory.translated.net`), desde el navegador y sin ninguna clave en el repo. Idioma de origen detectado: si el texto tiene kana/kanji, `ja`; si no, `en` (lo habitual en TVMaze). Textos largos troceados en frases de menos de 450 caracteres. Cada traducción se **cachea en `localStorage`** (clave por texto+origen+destino) para no repetir peticiones ni gastar cuota; las ya cacheadas se siguen mostrando aunque la API falle después. Si no hay internet, la API falla o se agota la cuota, se muestra el original sin romper nada, sin toasts repetidos y con una pausa de 5 minutos antes de reintentar peticiones nuevas. Al cambiar de idioma, lo que esté en pantalla se retraduce al momento.
+
+### Copia de seguridad completa (formato v2)
+
+- **Exportar** ahora lee de Firestore y mete en el JSON **todo lo del usuario**: biblioteca de series con progreso, estados y notas; **valoraciones por episodio** (`users/<uid>/episode_ratings`); **seguidos** (`users/<uid>/following`); y ajustes del documento de usuario (fondo, historial e idioma). Formato versionado: `version: 2`.
+- **Importar** sigue pudiendo **fusionar** o **sobrescribir**, con modal que dice cuántas series, valoraciones y seguidos trae la copia y aviso claro de qué borra cada opción. Sobrescribir borra también las valoraciones y seguidos que no estén en la copia; fusionar no borra nada. Todo se valida y normaliza a los campos existentes (ids numéricos, notas 0–5, uids válidos, URLs seguras); lo inválido se descarta.
+- **Compatibilidad:** una copia antigua de la Ronda 1 (solo biblioteca, `version: 1`) sigue importándose; como no trae valoraciones, seguidos ni idioma, esas partes **no se tocan** ni siquiera al sobrescribir (se distingue «sección ausente» de «sección vacía»).
+
+### Versión
+
+- Caché del service worker subida a `bingetracker-v2` y marca visible en Perfil: «BingeTracker v2 · 11 dic 2026», como manda la regla de cada ronda. MyMemory pasa siempre por red y nunca se cachea en el service worker.
+
+### Datos: qué NO se ha tocado
+
+- `firebaseConfig` idéntica a `main` (comprobado por hash, sin reproducirla). Sin colecciones ni rutas nuevas: solo se leen/escriben las existentes (`users/<uid>/shows`, `following`, `episode_ratings`, documento `users/<uid>`, `public_users`, comunidad `artifacts/...`).
+- Único campo nuevo: `language` opcional en `users/<uid>`, con documentos antiguos legibles sin él. Navegación, idioma local y caché de traducciones viven en `localStorage`, nunca como datos de la biblioteca.
+
+### Archivos
+
+- `index.html` (fuera Google Translate; modal y selector de idioma; motor de traducción MyMemory con caché; títulos de episodio y sinopsis traducidos con original visible; copia completa; reapertura de episodio/perfil público).
+- `app-core.js` (idiomas y validación, detección de japonés, troceado, clave de caché, validación de respuesta MyMemory, copia v2 con compatibilidad v1, navegación con episodio/perfil; `APP_VERSION` v2).
+- `sw.js` (caché `bingetracker-v2`).
+- `MEJORA.md` (esta sección).
+
+### Conservado
+
+Todo lo de la Ronda 1 y lo anterior: `index.html` sin 404, navegación persistida, service worker network-first, copia JSON, buscador/orden de biblioteca, escapado XSS, dashboard, comunidad, perfil, detalle con episodios/comunidad/heatmap/similares, comentarios y valoración por episodio e historial. Verificado: todos los `onclick` resuelven, sin ids duplicados ni referenciados que falten.
+
+### Pruebas
+
+- Sintaxis: `node --check` OK en `app-core.js`, `sw.js` y en los 3 scripts inline extraídos de `index.html` (clásicos y módulo).
+- Servidor local: `/`, `/index.html`, `/app-core.js`, `/sw.js`, `/manifest.json` y `/BingeTracker.png` dan 200.
+- Lógica pura en Node sobre `app-core.js`: **45 comprobaciones, 45 pasadas** (idiomas válidos/inválidos, detección de japonés, títulos de serie y nombres nunca traducibles frente a episodios/sinopsis sí, troceado ≤450, clave de caché estable y distinta por idioma con hit/miss simulado, respuestas MyMemory válidas/cuota/error, navegación con detalle+episodio+perfil e inválidos rechazados, copia v2 completa con valoraciones y seguidos saneados, reimportación de la copia exportada y copia v1 antigua importable sin marcar secciones ausentes como vacías, ausencia total de Google y marcas v2).
+- `firebaseConfig` idéntica a `main`; en el diff solo aparecen rutas de Firestore ya existentes más el campo opcional `language`.
+- **No probado:** inicio de sesión real ni lectura/escritura en Firestore (sin credenciales), recarga real en móvil/navegador, ni la calidad real de la traducción de episodios en japonés. Pendiente de prueba manual por Víctor: entrar y elegir Español en el modal, abrir HunterxHunter y comprobar que el título se queda HunterxHunter mientras los episodios en japonés salen traducidos con su original debajo, recargar con la serie/episodio abierto y ver que sigue abierto, y exportar la copia completa comprobando que el JSON trae valoraciones y seguidos.
+
+### Pendiente de decisión de Víctor
+
+1. ¿Subir la rama `mejora-v2` a GitHub como rama de prueba, o fusionarla en `main` para que le llegue a la app instalada y a Pages?
+2. ¿Le vale la calidad de MyMemory para los episodios en japonés, o quiere que se mire otra opción si alguna traducción sale rara?
