@@ -364,3 +364,51 @@ La regla de la Ronda 5 (`decideShowStatusAfterRefresh`) solo devolvía una termi
 - Servidor local: `/`, `/index.html`, `/app-core.js`, `/sw.js` y `/manifest.json` dan 200, y la raíz ya sirve la marca v6.
 - Lógica pura en Node: **21/21 pasadas** (terminada con emitidos sin ver antiguos vuelve a viendo, también sin base previa; terminada al día con futuros se queda; futuro sin ver no cuenta; abandonada no se toca; manual emitido sin ver cuenta y manual futuro no; primera comprobación v6 revisa terminadas con caché reciente y sin entrada previa; ya auditada respeta las 18 h y pasadas se revisa; viendo/abandonada con caché reciente no se fuerzan; aviso de una y de varias con conteo; «sin comenzar» conserva su regla; marca v6).
 - **No probado:** con la cuenta y biblioteca reales de Víctor (sin credenciales): que sus terminadas con episodios sin ver pasen a «Viendo» nada más entrar con la v6 queda para su prueba tras subir/fusionar o por ZIP. Cómo probarlo: entrar en la app y mirar el filtro «Viendo» de la biblioteca (debe salir el aviso con cuántas han vuelto), y comprobar que en «Terminadas» solo quedan las que están al día.
+
+---
+
+## Ronda 7 — especiales y número absoluto: Sendokai llega al 59
+
+Trabajo local en la rama `mejora-v7`, creada desde `origin/main` (Ronda 6 ya fusionada, PR #6). Sin push a GitHub, sin fusionar y sin tocar `main`.
+
+### Lo que reportó Víctor tras probar la v6
+
+En Desafío Champions Sendokai la app llegaba hasta el episodio 57 porque no contaba «Sendokai Sengate», que para él son los episodios 53 y 54 absolutos; tendría que llegar a 59. Es la serie de su infancia y quiere que esa esté bien. Verificado: TVMaze (id 95128) tiene 57 episodios regulares (T1 26 + T2 26 + T3 5) y ni siquiera tiene Sengate como especial (`episodes?specials=1` devuelve los mismos 57). Sengate se estrenó el 31 de mayo de 2025 como especial puente entre la T2 y la T3.
+
+### Qué cambia
+
+- **Especiales de TVMaze incluidos:** los episodios se piden con `episodes?specials=1`. TVMaze marca cada especial con `number: null` y un tipo: `significant_special` (importante para la trama) o `insignificant_special` (resúmenes, clips y extras). Solo cuentan los **significativos**; meter también los insignificantes dispararía totales (Doctor Who pasaría de 153 a 254) y rompería el progreso de todo el mundo. Los significativos se normalizan a temporada 0 con número correlativo por orden de emisión («Especial 1», «Especial 2»…) y se tratan en toda la app: sección «Especiales» en la ficha (en su sitio cronológico entre temporadas), progreso y total, siguiente episodio del dashboard, próximos estrenos (con distintivo «Especial», sin contar como estreno de temporada), detección de episodios nuevos, estadísticas de pendientes, marcar temporada/serie y terminadas que vuelven a «viendo» si un especial emitido está sin ver.
+- **Efecto sobre el progreso existente (documentado):** al entrar con la v7, el total de las series con especiales significativos en TVMaze crece y su porcentaje puede bajar; una terminada con un especial emitido sin ver vuelve a «viendo». La primera comprobación con la v7 revisa todas las series aunque su última comprobación sea reciente (marca `specialsAudit: 'v7'` en `localStorage`, nunca en Firestore), pero los especiales antiguos entran en la base en silencio: no salta el aviso de «episodios nuevos» por ellos. Después, cadencia normal de 18 h.
+- **Episodios manuales especiales:** el formulario de episodio manual tiene ahora desplegable de tipo, «Episodio normal» o «Especial». Un especial manual es temporada 0, propone el siguiente número de especial libre (así Sengate parte 1 y 2 salen seguidos), va a la sección «Especiales», se marca/valora/edita/borra igual que los demás, su título no se traduce y cuenta en el total y en el número absoluto según su fecha. La deduplicación sigue por temporada+número también en especiales: si TVMaze publica luego ese especial, manda el oficial (Especial 1 contra manual 0:1), el manual queda oculto sin borrarse y su visto/valoración pasan al oficial.
+- **Número absoluto:** cada episodio lleva su número absoluto contando en orden de emisión (regulares + especiales de TVMaze + manuales; a igual día, el regular antes que el especial y luego por temporada/número; sin fecha, al final). Se enseña en la tarjeta del episodio («T3E5 · nº 59», «Especial 1 · nº 53»), en el modal de episodio, en «Continuar viendo» y el total de la serie lo refleja. El anterior «#global» solo contaba regulares con fecha y se ha sustituido por este número. «Marcar anteriores» y los pendientes de próximos estrenos también van por número absoluto, así un especial puente cuenta como anterior.
+- **Rendimiento (Ronda 5):** TVMaze no permite embeber los especiales en la ficha, así que la carga de una serie pide en paralelo la ficha y una sola lista de episodios con especiales (sin pedir los regulares por separado). Sigue siendo una sola carga por serie, compartida entre dashboard, detalle, estadísticas y actualización, cacheada en sesión y con timeout de 12 s; la actualización automática espacia las series a 600 ms. Traducción como hasta ahora: títulos de serie nunca, episodios sí, manuales no. Recarga dentro de la serie y copia de seguridad sin cambios (los especiales manuales ya viajaban en `customEpisodes` con temporada 0; copias antiguas compatibles).
+
+### Cómo añade Víctor Sengate (tras subir/fusionar o por ZIP)
+
+1. Abrir la ficha de Desafío Champions Sendokai y pulsar «Añadir episodio manual».
+2. Tipo: «Especial». Número: 1 (sale propuesto). Título: «Sendokai Sengate (1)» o como prefiera llamarlo. Fecha: 31/05/2025. Guardar.
+3. Repetir con número 2, título «Sendokai Sengate (2)» y la misma fecha 31/05/2025.
+4. Resultado: sección «Especiales» entre la Temporada 2 y la 3, Especial 1 = nº 53, Especial 2 = nº 54, T3E1 = nº 55 y T3E5 = nº 59, con total 59 en biblioteca y ficha. Marcarlos como vistos si ya los vio para que la serie no vuelva a «viendo» por ellos.
+
+### Versión y datos
+
+- Caché del service worker subida a `bingetracker-v7` y marca visible en Perfil: «BingeTracker v7 · 11 dic 2026».
+- `firebaseConfig` sin tocar (no aparece en el diff). Sin colecciones, rutas ni campos nuevos: los especiales manuales usan el `customEpisodes` ya existente con temporada 0 y la marca de auditoría vive en `localStorage`. Ninguna función quitada.
+
+### Archivos
+
+- `app-core.js` (lógica pura: `isSpecialEpisode`, `normalizeApiEpisodes`, `compareByAirOrder`, `assignAbsoluteNumbers`, `episodeCode`, `needsSpecialsAudit`, `suppressSpecialsOnFirstAudit`, `SPECIALS_AUDIT_VERSION`; `mergeEpisodes` en orden de emisión con absoluto; próximos estrenos por absoluto con distintivo de especial; `APP_VERSION` v7).
+- `index.html` (episodios con especiales en la carga de TVMaze, desplegable de tipo en el modal manual, sección «Especiales» cronológica, insignia con nº absoluto, dashboard/historial/modal con código de especial, auditoría v7 en la actualización, marca v7).
+- `sw.js` (caché `bingetracker-v7`).
+- `MEJORA.md` (esta sección).
+
+### Pruebas
+
+- `node --check` OK en `app-core.js`, `sw.js` y los 3 scripts inline de `index.html`; sin ids duplicados (172 ids) y todos los `onclick`/`onchange` resuelven.
+- Servidor local: `/`, `/index.html`, `/app-core.js`, `/sw.js` y `/manifest.json` dan 200, y la raíz ya sirve la marca v7.
+- Lógica pura en Node: **42/42 pasadas** (caso Sendokai: 52 regulares + 2 Sengate manuales de 2025 + 5 de T3 = total 59, Sengate absolutos 53 y 54, T3E1 55 y T3E5 59, orden entre T2 y T3, total guardado actualizado a 59; especial significativo de TVMaze dentro e insignificante fuera, normalizado a Especial 1 con absoluto correcto; manual especial deduplicado contra el especial de TVMaze con visto migrado, y visible si TVMaze no lo tiene; dos especiales manuales conviven; terminada con Sengate sin ver vuelve a viendo, al día se queda y abandonada no resucita; siguiente episodio tras la T2 es Sengate 1; primera auditoría v7 sin aviso de nuevos por especiales y forzando revisión pese a caché reciente, tras ella cadencia 18 h; próximos estrenos con especial futuro, distintivo y pendientes por absoluto; copia con especiales manuales, reimportación y copia v2 antigua sin tocar manuales; sin fecha al final; marca v7).
+- **No probado:** con la cuenta y biblioteca reales de Víctor (sin credenciales): añadir Sengate en su ficha, ver el 59 en su móvil y el efecto de los especiales en el resto de su biblioteca quedan para su prueba tras subir/fusionar o por ZIP, con los pasos de arriba.
+
+### Pendiente de decisión de Víctor
+
+1. ¿Subir `mejora-v7` a GitHub como rama de prueba, o fusionarla en `main` para que le llegue a Pages y a la app instalada?
