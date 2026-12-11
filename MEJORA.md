@@ -194,3 +194,74 @@ No se ha tocado `firebaseConfig` (idéntica a `main`, comprobado por hash sin re
 
 1. ¿Subir `mejora-v3` a GitHub como rama de prueba, o fusionarla en `main` para que le llegue a Pages y pueda reinstalarla como app?
 2. Si tras reinstalar desde Chrome sigue viéndose barra del navegador, decirnos qué navegador y qué opción exacta eligió («Instalar app» frente a «Añadir a pantalla de inicio») para afinar el diagnóstico.
+
+---
+
+## Ronda 4 — datos siempre al día y episodios manuales
+
+Trabajo local en la rama `mejora-v4`, creada desde `origin/main` (Ronda 3 ya fusionada, PR #3). Sin push a GitHub, sin fusionar y sin tocar `main`.
+
+### El problema
+
+TVMaze no actualiza algunas series al día y Víctor no puede editarlas allí. Ejemplo: Desafío Champions Sendokai (TVMaze 95128), cuya temporada 3 llegó tarde a TVMaze (hasta el T3E5 «Helani», del 4 dic 2026; ficha actualizada el 7 dic). Además había un fallo propio: al añadir una serie se guardaba `totalEpisodes` de ese momento y nunca se refrescaba, así que el progreso de la biblioteca quedaba viejo aunque TVMaze se pusiera al día.
+
+### Actualización automática de datos
+
+- Tras iniciar sesión, sin bloquear la interfaz, se refrescan las series de la biblioteca desde TVMaze: `totalEpisodes` y, solo si cambiaron, nombre, imagen y duración. Se escribe en Firestore únicamente lo que cambia.
+- Peticiones espaciadas (una serie cada 350 ms) y última comprobación por serie guardada en `localStorage` (`bingetracker_refresh_v4:<uid>`, con los ids de episodios emitidos conocidos): como mucho una comprobación automática cada 18 horas por serie.
+- Aviso discreto de episodios nuevos emitidos desde la última comprobación (««Sendokai»: 2 episodio(s) nuevo(s)»). La primera comprobación crea la base en silencio, sin avisar de todo lo ya emitido; como TVMaze puede añadir episodios con fecha antigua, la detección compara ids conocidos, no solo fechas.
+- Botón «Actualizar datos» en Perfil (nueva tarjeta «Datos de las series», con estado de la última actualización) y en la ficha de cada serie de la biblioteca; fuerza el refresco aunque no hayan pasado las 18 horas, saltándose la caché de sesión.
+- Al abrir la ficha de una serie también se corrige su total guardado si difiere del real.
+
+### Episodios manuales
+
+- En la ficha de una serie de la biblioteca, botón «Añadir episodio manual»: temporada, número, título y fecha, en modal propio (sin `prompt`/`confirm` nativos), con valores propuestos (última temporada, siguiente número, hoy).
+- Se guardan en un campo **opcional nuevo `customEpisodes`** del documento de la serie: `[{id: 'manual-<timestamp>', season, number, name, airdate}]`. Los documentos antiguos sin el campo se leen igual (sin manuales).
+- Aparecen mezclados por temporada con los de TVMaze, con distintivo «Manual», y cuentan para progreso, «siguiente episodio» del dashboard, próximos estrenos, estadísticas de pendientes, marcar temporada/serie y re-ver. Se marcan vistos y se valoran igual que los demás (`episodesWatched` y `episode_ratings` con su id manual); su título no se traduce y no tienen comentarios ni nota de comunidad. Editables y borrables desde su tarjeta (lápiz); al borrar se conservan visto/valoración por si se recrean.
+- Sin duplicados: si TVMaze publica luego la misma temporada+número, manda el episodio oficial y el manual queda oculto (no se borra; si TVMaze lo retirara, reaparecería), con nota explicativa en la ficha. El contador de visto pasa al oficial (se conserva el mayor) y la valoración manual se copia a la del oficial si este aún no tenía.
+- No se puede crear un manual que ya exista en TVMaze ni repetir temporada+número entre manuales.
+- Al recargar con un episodio manual abierto, se reabre (la navegación guardada acepta ids manuales).
+
+### Próximos estrenos (ampliación pedida por Víctor)
+
+Antes la sección solo enseñaba el primer episodio futuro de cada serie (máximo 6), excluía el que se estrenaba hoy por comparar la fecha en UTC, no enseñaba hora ni cuenta atrás y pedía todas las series a TVMaze a la vez. Ahora:
+
+- **Fechas correctas:** se usa `airstamp` de TVMaze (instante real) cuando existe; si no, `airdate` + `airtime` interpretados en la zona horaria de la cadena/plataforma (`network`/`webChannel`). Fecha y hora se enseñan en la zona del usuario vía `Intl`. Los episodios sin hora se tratan como día de calendario («hora por confirmar»), sin el desfase de parsear `AAAA-MM-DD` como UTC. Los de **hoy** se incluyen, con distintivo «Hoy» y su hora.
+- **Todos los próximos, agrupados:** ya no solo el primero por serie: todos los episodios futuros (y de hoy) de las series no abandonadas, en orden cronológico por instante real, agrupados en «Hoy / Mañana / Esta semana / Más adelante», con cuenta atrás («en 3 días», «en 2 semanas»…). Se enseñan 12 tarjetas y un botón «Ver más estrenos» si hay más. Si una serie estrena varios el mismo día, van en una sola tarjeta («T3E1–E3 · 3 episodios»).
+- **Tarjeta más útil:** serie sin traducir, código TxxExx (o rango), título del episodio traducible como hasta ahora (los manuales sin traducir y con distintivo «Manual»), fecha + hora, cuenta atrás, distintivo «Estreno de temporada» si es un E1, y «te faltan X episodios por ver para ponerte al día» cuando hay anteriores emitidos sin ver.
+- **Rendimiento y fiabilidad:** el dashboard carga las series con concurrencia limitada a 3 reutilizando la caché de sesión de TVMaze (antes todas en paralelo); si una serie falla, las demás se pintan igual. Estado vacío con causa: sin series seguidas, todas abandonadas, todas terminadas, sin fechas anunciadas o fallo de carga.
+- Es solo presentación: ningún campo nuevo en Firestore. La lógica pura vive en `app-core.js` (`episodeAirInfo`, `buildUpcomingGroups`, `countdownLabel`, `mapWithConcurrency`); de paso, `isAiredEpisode` ahora respeta `airstamp` (un episodio de esta noche ya no cuenta como emitido por la mañana).
+
+### Copia de seguridad
+
+- Formato de copia subido a `version: 3`: incluye `customEpisodes` dentro de cada serie, los vistos y valoraciones de episodios manuales y el historial con ids manuales. El modal de importación dice cuántos episodios manuales trae la copia.
+- Compatibilidad: copias v1/v2 antiguas (sin sección de manuales) se importan sin tocar los manuales existentes, ni siquiera fusionando; en copias v3, la ausencia de manuales en una serie significa «ninguno».
+
+### Versión
+
+- Caché del service worker subida a `bingetracker-v4` y marca visible en Perfil: «BingeTracker v4 · 11 dic 2026», como manda la regla de cada ronda.
+
+### Datos: qué NO se ha tocado
+
+- `firebaseConfig` idéntica a `main` (comprobado por hash, sin reproducirla). Sin colecciones ni rutas nuevas: solo las existentes (`users/<uid>/shows`, `following`, `episode_ratings`, documento `users/<uid>`, `public_users`, comunidad `artifacts/...`).
+- Único campo nuevo: `customEpisodes` opcional en el documento de cada serie. La última comprobación de TVMaze vive en `localStorage`, nunca en Firestore. No se ha quitado ninguna función: traducción sin Google, reapertura al recargar, instalación como app, dashboard, biblioteca, comunidad, perfil, detalle, comentarios y copia completa siguen igual.
+
+### Archivos
+
+- `index.html` (tarjeta «Datos de las series» en Perfil, modal de episodio manual, botones en la ficha, motor de actualización, episodios mezclados en detalle/dashboard/estadísticas, modal de episodio manual sin comunidad, próximos estrenos agrupados con hora y cuenta atrás, marca v4).
+- `app-core.js` (lógica pura: saneado de manuales, fusión sin duplicados, migración de visto, detección de episodios nuevos, cadencia de refresco, cálculo de campos a actualizar, copia v3 compatible con v1/v2, navegación con ids manuales, fechas de estreno con `airstamp`/zonas horarias, agrupación de próximos estrenos y concurrencia limitada; `APP_VERSION` v4).
+- `sw.js` (caché `bingetracker-v4`).
+- `MEJORA.md` (esta sección).
+
+### Pruebas
+
+- `node --check` OK en `app-core.js`, `sw.js` y en los 3 scripts inline de `index.html`.
+- Servidor local: `/`, `/index.html`, `/app-core.js`, `/sw.js` y `/manifest.json` dan 200.
+- Lógica pura en Node: **26/26 pasadas** (fusión manual/TVMaze sin duplicados y ordenada, oficial manda en misma temporada+número, migración de visto sin bajar contadores, detección de nuevos frente a base y silencio sin base, futuro no cuenta como nuevo, cadencia 18 h y forzado, refresco de `totalEpisodes` contando manuales visibles y sin escrituras si nada cambia, saneado/deduplicación de manuales, navegación con id manual, copia v3 con manuales/vistos/valoraciones, reimportación, copias v1/v2 sin tocar manuales y v3 con ausencia = ninguno, marca v4).
+- Próximos estrenos, lógica pura en Node: **15/15 pasadas** (`airstamp` manda sobre `airdate`, `airtime` en la zona de la serie convertido a la del usuario, hoy incluido sin desfase UTC, cuenta atrás, agrupación Hoy/Mañana/Esta semana, varios episodios el mismo día en una tarjeta «T3E1–E3», estreno de temporada, manual con distintivo, pendientes por ver, abandonadas fuera, orden por instante real, `isAiredEpisode` con `airstamp` y concurrencia limitada con fallo aislado).
+- Sin ids duplicados (170 ids), todos los `onclick` resuelven y `firebaseConfig` idéntica a `main`.
+- **No probado:** inicio de sesión real ni lectura/escritura en Firestore (sin credenciales), ni el aviso de episodios nuevos ni los próximos estrenos con datos reales de su biblioteca (horas y agrupación quedan pendientes de su prueba en el móvil). Pendiente de prueba manual por Víctor: abrir la app y comprobar en Perfil «BingeTracker v4 · 11 dic 2026» y la tarjeta «Datos de las series»; pulsar «Actualizar datos» y ver que el total de Sendokai se pone al día; en su ficha, añadir un episodio manual de prueba (p. ej. T3E6), marcarlo y valorarlo, recargar y comprobar que sigue ahí, y exportar la copia para ver que el JSON trae `customEpisodes`.
+
+### Pendiente de decisión de Víctor
+
+1. ¿Subir `mejora-v4` a GitHub como rama de prueba, o fusionarla en `main` para que le llegue a Pages y a la app instalada?
