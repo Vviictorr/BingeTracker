@@ -105,11 +105,16 @@
     <div id="custom-ep-modal" class="fixed inset-0 z-[160] bg-dark-900/80 backdrop-blur-sm flex items-center justify-center hidden" role="dialog" aria-modal="true" aria-labelledby="custom-ep-title">
         <div class="glass-card p-6 rounded-2xl w-[92%] max-w-md">
             <h3 class="text-xl font-bold mb-2 text-white" id="custom-ep-title">Añadir episodio manual</h3>
-            <p class="text-gray-400 mb-4 text-sm leading-relaxed">Para episodios que TVMaze aún no ha publicado. Se guarda en tu cuenta, cuenta para tu progreso y puedes marcarlo y valorarlo igual que los demás. Cuando TVMaze lo publique con la misma temporada y número, no se duplicará.</p>
+            <p class="text-gray-400 mb-4 text-sm leading-relaxed">Para episodios que TVMaze aún no ha publicado. Se guarda en tu cuenta, cuenta para tu progreso y puedes marcarlo y valorarlo igual que los demás. Cuando TVMaze lo publique con la misma temporada y número, no se duplicará. Si es un especial (por ejemplo un especial puente entre temporadas), elige «Especial»: irá a la sección Especiales y contará en el número absoluto según su fecha.</p>
+            <label for="custom-ep-type" class="block text-xs font-bold uppercase text-gray-400 mb-1">Tipo</label>
+            <select id="custom-ep-type" onchange="syncCustomEpisodeType()" class="w-full bg-dark-800/80 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-accent-emerald mb-3">
+                <option value="regular">Episodio normal</option>
+                <option value="special">Especial</option>
+            </select>
             <div class="grid grid-cols-2 gap-3 mb-3">
-                <div>
+                <div id="custom-ep-season-wrap">
                     <label for="custom-ep-season" class="block text-xs font-bold uppercase text-gray-400 mb-1">Temporada</label>
-                    <input type="number" id="custom-ep-season" min="0" max="100" step="1" class="w-full bg-dark-800/80 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-accent-emerald">
+                    <input type="number" id="custom-ep-season" min="1" max="100" step="1" class="w-full bg-dark-800/80 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-accent-emerald">
                 </div>
                 <div>
                     <label for="custom-ep-number" class="block text-xs font-bold uppercase text-gray-400 mb-1">Episodio</label>
@@ -394,7 +399,7 @@
                     <!-- Actualización de datos de TVMaze -->
                     <div class="glass-card p-6 rounded-2xl">
                         <div class="flex items-center gap-3 mb-3"><i class="ph-fill ph-arrows-clockwise text-2xl text-accent-emerald"></i><h2 class="text-xl font-bold">Datos de las series</h2></div>
-                        <p class="text-sm text-gray-400 mb-4">TVMaze a veces tarda en publicar episodios nuevos. BingeTracker refresca sola los datos de tu biblioteca (total de episodios, imagen y duración) y te avisa si hay episodios nuevos. Si una serie aún no está actualizada allí, puedes añadir el episodio a mano desde su ficha con «Añadir episodio manual».</p>
+                        <p class="text-sm text-gray-400 mb-4">TVMaze a veces tarda en publicar episodios nuevos. BingeTracker refresca sola los datos de tu biblioteca (total de episodios, imagen y duración) y te avisa si hay episodios nuevos. Los especiales importantes de TVMaze cuentan como episodios. Si una serie aún no está actualizada allí, puedes añadir el episodio a mano desde su ficha con «Añadir episodio manual», también como especial (por ejemplo un especial puente entre temporadas que TVMaze no tenga).</p>
                         <button type="button" id="profile-refresh-btn" onclick="refreshLibraryData({ force: true })" class="bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-5 py-3 rounded-xl font-bold text-sm transition"><i class="ph-bold ph-arrows-clockwise"></i> Actualizar datos</button>
                         <p id="refresh-status" class="text-xs text-gray-500 mt-3" role="status">La comprobación automática se hace como mucho una vez cada 18 horas por serie.</p>
                     </div>
@@ -407,7 +412,7 @@
                             <button type="button" onclick="exportBackup()" class="bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-5 py-3 rounded-xl font-bold text-sm transition"><i class="ph-bold ph-download-simple"></i> Exportar copia</button>
                             <label class="relative bg-white/10 hover:bg-white/20 transition-all rounded-xl px-5 py-3 border border-white/20 cursor-pointer text-sm font-bold text-white"><i class="ph-bold ph-upload-simple"></i> Importar copia<input type="file" id="backup-import-input" accept="application/json,.json" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleImportBackup(event)"></label>
                         </div>
-                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v6 · 11 dic 2026</span></p>
+                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v7 · 11 dic 2026</span></p>
                         <p class="text-xs text-gray-500 mt-1">Si tu móvil muestra una versión anterior, cierra la app del todo y vuelve a abrirla con conexión: se actualiza sola al arrancar.</p>
                     </div>
 
@@ -1341,7 +1346,7 @@
             $('dash-history-empty').classList.add('hidden'); grid.classList.remove('hidden');
             grid.innerHTML = hist.map(h => {
                 const dateStr = new Date(h.date).toLocaleDateString('es-ES', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
-                return `<div class="flex-none w-56 glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(h.showId) || 0})"><div class="h-28 relative"><img src="${safeImg(h.img, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 via-dark-900/40 to-transparent"></div><div class="absolute bottom-2 left-3"><h4 translate="no" class="font-bold text-sm text-white drop-shadow truncate w-40">${esc(h.showName)}</h4><span class="text-[10px] text-gray-300 font-bold bg-black/80 px-1.5 py-0.5 rounded mr-1">T${String(h.s).padStart(2,'0')}E${String(h.e).padStart(2,'0')}</span><span class="text-[8px] text-gray-400">${esc(dateStr)}</span></div></div></div>`;
+                return `<div class="flex-none w-56 glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(h.showId) || 0})"><div class="h-28 relative"><img src="${safeImg(h.img, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 via-dark-900/40 to-transparent"></div><div class="absolute bottom-2 left-3"><h4 translate="no" class="font-bold text-sm text-white drop-shadow truncate w-40">${esc(h.showName)}</h4><span class="text-[10px] text-gray-300 font-bold bg-black/80 px-1.5 py-0.5 rounded mr-1">${Number(h.s) === 0 ? `Especial ${h.e}` : `T${String(h.s).padStart(2,'0')}E${String(h.e).padStart(2,'0')}`}</span><span class="text-[8px] text-gray-400">${esc(dateStr)}</span></div></div></div>`;
             }).join('');
         }
         
@@ -1546,9 +1551,22 @@
             if (tvmazeInFlight.has(String(showId))) return tvmazeInFlight.get(String(showId));
             const request = (async () => {
                 try {
-                    const res = await fetchWithTimeout(`https://api.tvmaze.com/shows/${showId}?embed=episodes`, 12000);
-                    if (!res.ok) return null;
-                    const data = await res.json();
+                    // Ronda 7: especiales incluidos. TVMaze no permite
+                    // embeber los especiales en la ficha, así que se pide
+                    // la ficha y, en paralelo, UNA sola lista de episodios
+                    // con especiales (`episodes?specials=1`), sin pedir
+                    // los regulares por separado. La carga sigue siendo
+                    // una por serie: compartida entre dashboard, detalle,
+                    // estadísticas y actualización, y cacheada en sesión.
+                    const [showRes, episodesRes] = await Promise.all([
+                        fetchWithTimeout(`https://api.tvmaze.com/shows/${showId}`, 12000),
+                        fetchWithTimeout(`https://api.tvmaze.com/shows/${showId}/episodes?specials=1`, 12000)
+                    ]);
+                    if (!showRes.ok || !episodesRes.ok) return null;
+                    const data = await showRes.json();
+                    const episodes = await episodesRes.json();
+                    if (!Array.isArray(episodes)) return null;
+                    data._embedded = { episodes };
                     tvmazeCache[showId] = data;
                     return data;
                 } catch (err) { return null; }
@@ -1605,9 +1623,9 @@
             // «viendo» en la misma escritura. Las abandonadas no se tocan
             // y los episodios futuros no cuentan como sin ver.
             const now = new Date();
-            const fresh = core.findNewAiredEpisodes(
+            const fresh = core.suppressSpecialsOnFirstAudit(core.findNewAiredEpisodes(
                 Array.isArray(opts.previousAiredIds) ? opts.previousAiredIds : null,
-                refresh.mergedEpisodes, now);
+                refresh.mergedEpisodes, now), opts.stateEntry);
             const statusDecision = core.decideShowStatusAfterRefresh({
                 status: dbShow.status,
                 episodes: refresh.mergedEpisodes,
@@ -1646,6 +1664,8 @@
                     // todas las terminadas aunque su última comprobación
                     // sea reciente (needsCompletedAudit), para corregir
                     // nada más entrar las que tenían emitidos sin ver.
+                    // Ronda 7: igual con todas las series para que los
+                    // especiales entren en total y progreso (needsSpecialsAudit).
                     .filter(s => s && core.shouldRefreshShow(state[String(s.showId)]?.at, now, force, {
                         status: s.status,
                         stateEntry: state[String(s.showId)]
@@ -1665,7 +1685,8 @@
                     const wasCompleted = dbShow.status === 'completed';
                     const result = await refreshOneShow(dbShow, {
                         force,
-                        previousAiredIds: previous && Array.isArray(previous.airedIds) ? previous.airedIds : null
+                        previousAiredIds: previous && Array.isArray(previous.airedIds) ? previous.airedIds : null,
+                        stateEntry: previous || null
                     }).catch(() => null);
                     if (result) {
                         checked++;
@@ -1679,14 +1700,16 @@
                             // la auditoría v6 sigue pendiente para ella.
                             completedAudit: wasCompleted
                                 ? core.COMPLETED_AUDIT_VERSION
-                                : (previous && previous.completedAudit) || undefined
+                                : (previous && previous.completedAudit) || undefined,
+                            // Ronda 7: especiales ya incorporados a la base.
+                            specialsAudit: core.SPECIALS_AUDIT_VERSION
                         };
                         // Guardar el estado cada 10 series, no en cada una:
                         // serializarlo entero en localStorage por serie era
                         // trabajo síncrono repetido durante la actualización.
                         if (checked % 10 === 0) writeRefreshState(state);
                     }
-                    if (index < shows.length - 1) await sleep(350); // peticiones espaciadas: no saturar TVMaze
+                    if (index < shows.length - 1) await sleep(600); // peticiones espaciadas: no saturar TVMaze (ficha + episodios con especiales)
                 }
                 writeRefreshState(state);
                 if (!user || user.uid !== uid) return;
@@ -1744,15 +1767,35 @@
             const existing = epId ? custom.find(ep => ep.id === String(epId)) : null;
             editingCustomEpisodeId = existing ? existing.id : null;
             $('custom-ep-title').textContent = existing ? 'Editar episodio manual' : 'Añadir episodio manual';
-            const seasons = currentDetailEpisodesData.map(ep => Number(ep.season) || 0);
-            const defaultSeason = existing ? existing.season : (seasons.length ? Math.max(...seasons) : 1);
+            // Ronda 7: un manual de temporada 0 es un especial. Al crear,
+            // se propone la última temporada normal; el tipo Especial se
+            // elige en el desplegable y propone el siguiente número de
+            // especial libre (así Sengate parte 1 y 2 salen seguidos).
+            const isSpecial = !!existing && existing.season === 0;
+            $('custom-ep-type').value = isSpecial ? 'special' : 'regular';
+            const seasons = currentDetailEpisodesData.map(ep => Number(ep.season) || 0).filter(s => s > 0);
+            const defaultSeason = existing && !isSpecial ? existing.season : (seasons.length ? Math.max(...seasons) : 1);
             const numbersInSeason = currentDetailEpisodesData.filter(ep => Number(ep.season) === defaultSeason).map(ep => Number(ep.number) || 0);
             $('custom-ep-season').value = defaultSeason;
             $('custom-ep-number').value = existing ? existing.number : (numbersInSeason.length ? Math.max(...numbersInSeason) + 1 : 1);
+            syncCustomEpisodeType(true);
             $('custom-ep-name').value = existing ? existing.name : '';
             $('custom-ep-airdate').value = existing ? (existing.airdate || '') : new Date().toISOString().slice(0, 10);
             $('custom-ep-delete-btn').classList.toggle('hidden', !existing);
             $('custom-ep-modal').classList.remove('hidden');
+        };
+        // Al elegir «Especial» se oculta la temporada (es la 0) y se
+        // propone el siguiente número de especial libre; al volver a
+        // normal se propone el siguiente de la temporada elegida.
+        window.syncCustomEpisodeType = (keepNumber = false) => {
+            const isSpecial = $('custom-ep-type').value === 'special';
+            $('custom-ep-season-wrap').classList.toggle('hidden', isSpecial);
+            if (keepNumber) return;
+            const season = isSpecial ? 0 : (Number($('custom-ep-season').value) || 1);
+            const numbers = currentDetailEpisodesData
+                .filter(ep => Number(ep.season) === season && ep.id !== editingCustomEpisodeId)
+                .map(ep => Number(ep.number) || 0);
+            $('custom-ep-number').value = numbers.length ? Math.max(...numbers) + 1 : 1;
         };
         window.closeCustomEpisodeModal = () => {
             editingCustomEpisodeId = null;
@@ -1773,13 +1816,13 @@
             const showId = currentDetailShowId;
             const candidate = core.sanitizeCustomEpisode({
                 id: editingCustomEpisodeId || `manual-${Date.now()}`,
-                season: Number($('custom-ep-season').value),
+                season: $('custom-ep-type').value === 'special' ? 0 : Number($('custom-ep-season').value),
                 number: Number($('custom-ep-number').value),
                 name: $('custom-ep-name').value,
                 airdate: $('custom-ep-airdate').value
             });
             if (!candidate) { showToast('Revisa temporada, número y fecha del episodio', 'error'); return; }
-            const apiEpisodes = currentDetailApiData?._embedded?.episodes || [];
+            const apiEpisodes = core.normalizeApiEpisodes(currentDetailApiData?._embedded?.episodes || []);
             if (apiEpisodes.some(ep => Number(ep.season) === candidate.season && Number(ep.number) === candidate.number)) {
                 showToast('Ese episodio ya está en TVMaze, no hace falta añadirlo a mano', 'error');
                 return;
@@ -1787,7 +1830,7 @@
             const custom = core.sanitizeCustomEpisodes(trackedShows[showId].customEpisodes)
                 .filter(ep => ep.id !== candidate.id);
             if (custom.some(ep => ep.season === candidate.season && ep.number === candidate.number)) {
-                showToast('Ya tienes un episodio manual con esa temporada y número', 'error');
+                showToast(candidate.season === 0 ? 'Ya tienes un especial manual con ese número' : 'Ya tienes un episodio manual con esa temporada y número', 'error');
                 return;
             }
             try {
@@ -1865,6 +1908,7 @@
             badges.push(`<span class="text-[9px] bg-accent-purple/20 text-purple-300 border border-purple-500/30 font-bold px-2 py-0.5 rounded uppercase shadow-inner">${esc(formatUpcomingWhen(card))}</span>`);
             if (card.dayDiff > 0) badges.push(`<span class="text-[9px] bg-white/5 text-gray-300 border border-white/10 font-bold px-2 py-0.5 rounded uppercase">${esc(card.countdown)}</span>`);
             if (card.isSeasonPremiere) badges.push('<span class="text-[9px] bg-yellow-500/20 text-yellow-300 border border-yellow-500/30 font-bold px-2 py-0.5 rounded uppercase">Estreno de temporada</span>');
+            if (card.hasSpecial) badges.push('<span class="text-[9px] bg-white/5 text-gray-300 border border-white/10 font-bold px-2 py-0.5 rounded uppercase">Especial</span>');
             if (card.hasManual) badges.push('<span class="text-[9px] bg-white/5 text-gray-300 border border-white/10 font-bold px-2 py-0.5 rounded uppercase">Manual</span>');
             const titleHtml = card.episodeCount > 1
                 ? `${esc(card.rangeLabel)} · ${card.episodeCount} episodios`
@@ -1957,12 +2001,12 @@
                         const map = dbShow.episodesWatched || {}; const nextEp = aired.find(ep => (map[ep.id] || 0) === 0);
                         if (nextEp) {
                             hasCont = true; const img = nextEp.image?.medium || apiData.image?.medium || 'https://placehold.co/300x170/1F293F/ffffff';
-                            const pct = Math.round((Object.keys(map).filter(k=>map[k]>0).length/Math.max(1, aired.length))*100);
+                            const pct = Math.round((aired.filter(ep => (map[ep.id] || 0) > 0).length/Math.max(1, aired.length))*100);
                             dashboardQuickMarks[String(nextEp.id)] = { sId: dbShow.showId, sName: dbShow.name, epId: nextEp.id, epName: nextEp.name, season: nextEp.season, number: nextEp.number, img };
                             continueCards.push(`
                                 <div class="flex-none w-64 glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(dbShow.showId) || 0})">
                                     <div class="h-36 relative"><img src="${safeImg(img, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent"></div>
-                                        <div class="absolute bottom-2 left-3 right-3 flex justify-between items-end"><div><h4 translate="no" class="font-bold text-sm text-white drop-shadow truncate w-40">${esc(dbShow.name)}</h4><span class="text-[10px] text-accent-emerald font-bold bg-black/80 px-1.5 py-0.5 rounded shadow">T${String(nextEp.season).padStart(2,'0')}E${String(nextEp.number).padStart(2,'0')}</span></div><div class="bg-black/60 rounded px-1 text-[9px] font-bold text-white border border-white/20">${pct}%</div></div>
+                                        <div class="absolute bottom-2 left-3 right-3 flex justify-between items-end"><div><h4 translate="no" class="font-bold text-sm text-white drop-shadow truncate w-40">${esc(dbShow.name)}</h4><span class="text-[10px] text-accent-emerald font-bold bg-black/80 px-1.5 py-0.5 rounded shadow">${esc(core.episodeCode(nextEp))} · nº ${nextEp.absoluteNumber || '?'}</span></div><div class="bg-black/60 rounded px-1 text-[9px] font-bold text-white border border-white/20">${pct}%</div></div>
                                         <div class="absolute bottom-0 left-0 h-1 bg-accent-emerald transition-all" style="width: ${pct}%"></div>
                                     </div>
                                     <div class="p-3 flex justify-between items-center bg-dark-800/50"><p class="text-[11px] text-gray-300 pr-2 min-w-0"><span class="${nextEp.isCustom ? '' : 'bt-episode-title '}line-clamp-1">${esc(nextEp.name)}</span></p>
@@ -2214,8 +2258,9 @@
                 if(!apiData) { showToast("Error TVMaze.", "error"); closeDetailView(); return; }
                 currentDetailApiData = apiData;
                 const trackedForDetail = trackedShows[apiData.id];
+                // En orden de emisión y con número absoluto (Ronda 7):
+                // especiales de TVMaze y manuales cuentan en su sitio.
                 currentDetailEpisodesData = core.mergeEpisodes(apiData._embedded.episodes, trackedForDetail?.customEpisodes);
-                let gCount = 1; currentDetailEpisodesData.forEach(ep => { if (ep.season > 0 && ep.number !== null && ep.airdate) ep.globalNumber = gCount++; });
                 if (trackedForDetail) {
                     // Al abrir la ficha se corrige el total guardado y, si
                     // está terminada con emitidos sin ver, el estado pasa
@@ -2283,7 +2328,7 @@
                 const sMap = {}; currentDetailEpisodesData.forEach(ep=>{ if(!sMap[ep.season]) sMap[ep.season]=[]; sMap[ep.season].push(ep); });
                 const sCont = $('detail-seasons'); sCont.innerHTML = ''; const today = new Date();
 
-                const airedEpsAll = currentDetailEpisodesData.filter(ep => ep.airdate && new Date(ep.airdate) <= today);
+                const airedEpsAll = currentDetailEpisodesData.filter(ep => core.isAiredEpisode(ep, today));
                 const watchedCountAll = isTracked ? airedEpsAll.filter(ep => (trackedShows[apiData.id]?.episodesWatched?.[ep.id]||0)>0).length : 0;
                 const isAllComplete = watchedCountAll === airedEpsAll.length && airedEpsAll.length > 0;
 
@@ -2294,17 +2339,17 @@
                     `;
                 } else { $('detail-mass-actions').innerHTML = ''; }
 
-                Object.keys(sMap).sort((a,b)=>a-b).forEach(sNum => {
-                    const eps = sMap[sNum];
+                Object.keys(sMap).sort((a, b) => Math.min(...sMap[a].map(ep => ep.absoluteNumber || 999999)) - Math.min(...sMap[b].map(ep => ep.absoluteNumber || 999999))).forEach(sNum => {
+                    const eps = sMap[sNum].slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0) || (a.absoluteNumber || 0) - (b.absoluteNumber || 0));
                     const block = document.createElement('div'); block.className = "bg-dark-800/40 rounded-2xl border border-white/5 overflow-hidden";
 
-                    const seasonAired = eps.filter(ep => ep.airdate && new Date(ep.airdate) <= today);
+                    const seasonAired = eps.filter(ep => core.isAiredEpisode(ep, today));
                     const seasonWatched = isTracked ? seasonAired.filter(ep => (trackedShows[apiData.id]?.episodesWatched?.[ep.id]||0)>0).length : 0;
                     const isSeasonComplete = seasonAired.length > 0 && seasonWatched === seasonAired.length;
 
                     const head = document.createElement('div'); head.className = "bg-dark-700/50 p-4 flex items-center justify-between cursor-pointer group"; head.id = `sh-${sNum}`;
                     head.innerHTML = `
-                        <div class="flex items-center gap-3"><i class="ph-bold ph-caret-down text-gray-400 transition-transform group-hover:text-white"></i><h4 class="font-bold">Temporada ${sNum}</h4><span class="text-xs text-gray-400 season-watched-count" data-season="${sNum}">(${seasonWatched}/${seasonAired.length} vistos)</span></div>
+                        <div class="flex items-center gap-3"><i class="ph-bold ph-caret-down text-gray-400 transition-transform group-hover:text-white"></i><h4 class="font-bold">${Number(sNum) === 0 ? 'Especiales' : `Temporada ${sNum}`}</h4><span class="text-xs text-gray-400 season-watched-count" data-season="${sNum}">(${seasonWatched}/${seasonAired.length} vistos)</span></div>
                         ${isTracked ? `<button onclick="event.stopPropagation(); toggleSeason(${apiData.id}, ${sNum}, ${isSeasonComplete})" class="w-8 h-8 rounded-full border-2 ${isSeasonComplete?'border-red-500 bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white':'border-accent-emerald bg-emerald-500/20 text-emerald-400 hover:bg-accent-emerald hover:text-white'} flex items-center justify-center transition-all group-btn"><i class="ph-bold ${isSeasonComplete?'ph-x':'ph-check'}"></i></button>` : ''}
                     `;
 
@@ -2312,14 +2357,14 @@
                     head.onclick = (e) => { if(e.target.closest('button')) return; list.classList.toggle('hidden'); const icon = head.querySelector('.ph-caret-down'); if(icon) icon.classList.toggle('rotate-180'); if (!list.classList.contains('hidden') && !list.dataset.btHydrated) { list.dataset.btHydrated = '1'; hydrateEpisodeTitles(list); } };
 
                     eps.forEach(ep => {
-                        const epId = ep.id.toString(), isAired = ep.airdate && new Date(ep.airdate) <= today;
+                        const epId = ep.id.toString(), isAired = core.isAiredEpisode(ep, today);
                         const count = isTracked ? (trackedShows[apiData.id]?.episodesWatched?.[epId] || 0) : 0;
                         const row = document.createElement('div'); row.id = `ep-row-${epId}`;
                         row.className = `glass-card rounded-xl border border-white/5 overflow-hidden flex flex-col cursor-pointer hover:scale-[1.03] transition-all group ${!isAired && !ep.isCustom?'opacity-50 grayscale hover:scale-100 pointer-events-none':''} ${!isAired && ep.isCustom?'opacity-70':''} ${count>0?'ring-1 ring-accent-emerald shadow-[0_0_15px_rgba(16,185,129,0.15)]':''}`;
                         row.onclick = () => { if(isAired) openEpisodeModal(epId); }
 
                         row.innerHTML = `
-                            <div class="relative aspect-video bg-dark-900 border-b border-white/5"><img src="${safeImg(ep.image?.medium || apiData.image?.medium, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" loading="lazy" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent opacity-50 group-hover:opacity-20 transition-opacity"></div><div class="absolute top-2 left-2 bg-accent-purple/90 text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg backdrop-blur">T${String(ep.season).padStart(2,'0')}E${String(ep.number).padStart(2,'0')} <span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">• #${ep.globalNumber||'?'}</span>${ep.isCustom?'<span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">Manual</span>':''}</div><div class="ep-count-badge absolute top-2 right-2 bg-accent-emerald text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-lg ${count>0?'':'hidden'}">${count}x</div></div>
+                            <div class="relative aspect-video bg-dark-900 border-b border-white/5"><img src="${safeImg(ep.image?.medium || apiData.image?.medium, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" loading="lazy" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent opacity-50 group-hover:opacity-20 transition-opacity"></div><div class="absolute top-2 left-2 bg-accent-purple/90 text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg backdrop-blur">${esc(core.episodeCode(ep))} <span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">· nº ${ep.absoluteNumber||'?'}</span>${ep.isCustom?'<span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">Manual</span>':''}</div><div class="ep-count-badge absolute top-2 right-2 bg-accent-emerald text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-lg ${count>0?'':'hidden'}">${count}x</div></div>
                             <div class="p-3 flex-1 flex flex-col pointer-events-none"><h4 class="${ep.isCustom ? '' : 'bt-episode-title '}font-bold text-xs line-clamp-2 mb-1 group-hover:text-accent-emerald transition-colors">${esc(ep.name)}</h4><p class="text-[9px] text-gray-400 font-bold uppercase mb-2">${ep.airdate ? new Date(ep.airdate).toLocaleDateString('es-ES') : 'Por anunciar'}</p></div>
                             <div class="mt-auto flex items-center justify-between border-t border-white/10 p-2 bg-dark-900/80" onclick="event.stopPropagation()">
                                 ${isTracked && isAired ? `<div class="flex items-center gap-1"><button onclick="updateEp('${apiData.id}', '${epId}', -1)" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs font-bold text-gray-300">-</button><span class="ep-count-value text-xs font-bold w-5 text-center">${count}</span><button onclick="updateEp('${apiData.id}', '${epId}', 1)" class="w-7 h-7 rounded-lg bg-accent-purple/20 hover:bg-accent-purple text-purple-300 hover:text-white flex items-center justify-center text-xs font-bold transition-colors">+</button></div>` : '<span class="text-[10px] text-gray-500 font-bold">No emitido</span>'}
@@ -2351,7 +2396,7 @@
         function renderDetailProgressUI() {
             if(!currentDetailShowId || !trackedShows[currentDetailShowId]) return;
             const data = trackedShows[currentDetailShowId]; const map = data.episodesWatched || {};
-            const today = new Date(); const aired = currentDetailEpisodesData.filter(ep => ep.airdate && new Date(ep.airdate) <= today);
+            const today = new Date(); const aired = currentDetailEpisodesData.filter(ep => core.isAiredEpisode(ep, today));
             const wCount = aired.filter(ep => (map[ep.id]||0)>0).length; const tot = aired.length || 1;
             const pct = Math.min(Math.round((wCount/tot)*100), 100);
             if($('detail-watched-count')) $('detail-watched-count').innerText = wCount;
@@ -2403,7 +2448,7 @@
             if(!user) return;
             const apiData = (currentDetailApiData && Number(currentDetailApiData.id) === Number(id)) ? currentDetailApiData : await fetchTVMaze(id);
             if (!apiData) { showToast('No se pudo añadir la serie', 'error'); return; }
-            const showObj = { showId: Number(apiData.id), name: apiData.name, image: core.safeUrl(apiData.image?.medium, ''), runtime: apiData.averageRuntime || apiData.runtime || 30, status: 'planned', episodesWatched: {}, rating: 0, totalEpisodes: (apiData._embedded?.episodes || currentDetailEpisodesData).length };
+            const showObj = { showId: Number(apiData.id), name: apiData.name, image: core.safeUrl(apiData.image?.medium, ''), runtime: apiData.averageRuntime || apiData.runtime || 30, status: 'planned', episodesWatched: {}, rating: 0, totalEpisodes: core.mergeEpisodes(apiData._embedded?.episodes, []).length };
             try {
                 trackedShows[apiData.id] = showObj;
                 await setDoc(doc(db, 'users', user.uid, 'shows', String(apiData.id)), showObj);
@@ -2468,7 +2513,7 @@
             if(delta > 0 && cur === 0) {
                 const targetEp = currentDetailEpisodesData.find(e => e.id.toString() === epId);
                 if(targetEp) {
-                    const unviewed = currentDetailEpisodesData.filter(e => e.airdate && new Date(e.airdate) <= new Date() && e.season <= targetEp.season && (e.season < targetEp.season || e.number < targetEp.number) && (sData.episodesWatched[e.id]||0)===0);
+                    const unviewed = currentDetailEpisodesData.filter(e => core.isAiredEpisode(e) && (e.absoluteNumber || 0) < (targetEp.absoluteNumber || 0) && (sData.episodesWatched[e.id]||0)===0);
                     if(unviewed.length > 0) {
                         showConfirm("Marcar anteriores", `¿Quieres marcar también los ${unviewed.length} episodios anteriores como vistos?`, async () => {
                             unviewed.forEach(ue => { sData.episodesWatched[ue.id] = 1; });
@@ -2500,7 +2545,7 @@
             if(!user || !trackedShows[sId]) return;
             showConfirm(isComplete ? "Desmarcar Temporada" : "Marcar Temporada", isComplete ? "¿Quieres volver a poner todos los episodios de esta temporada como no vistos?" : "¿Confirmas que has visto toda esta temporada?", async () => {
                 const sData = trackedShows[sId]; if(!sData.episodesWatched) sData.episodesWatched = {};
-                const today = new Date(); const eps = currentDetailEpisodesData.filter(ep => ep.season === sNum && ep.airdate && new Date(ep.airdate) <= today);
+                const today = new Date(); const eps = currentDetailEpisodesData.filter(ep => ep.season === sNum && core.isAiredEpisode(ep, today));
                 eps.forEach(ep => { sData.episodesWatched[ep.id] = isComplete ? 0 : 1; });
                 if(isComplete && sData.status === 'completed') sData.status = 'watching';
                 await updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { episodesWatched: sData.episodesWatched, status: sData.status });
@@ -2512,7 +2557,7 @@
             if(!user || !trackedShows[sId]) return;
             showConfirm(isComplete ? "Desmarcar Serie Completa" : "Marcar Serie Completa", isComplete ? "¿Quieres resetear el progreso de toda la serie?" : "¿Confirmas que has visto todos los episodios emitidos de esta serie?", async () => {
                 const sData = trackedShows[sId]; if(!sData.episodesWatched) sData.episodesWatched = {};
-                const today = new Date(); const eps = currentDetailEpisodesData.filter(ep => ep.airdate && new Date(ep.airdate) <= today);
+                const today = new Date(); const eps = currentDetailEpisodesData.filter(ep => core.isAiredEpisode(ep, today));
                 eps.forEach(ep => { sData.episodesWatched[ep.id] = isComplete ? 0 : 1; });
                 if(isComplete && sData.status === 'completed') sData.status = 'watching';
                 await updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { episodesWatched: sData.episodesWatched, status: sData.status });
@@ -2524,7 +2569,7 @@
             if(!user || !trackedShows[sId]) return;
             showConfirm("Re-ver Serie (+1)", "¿Quieres sumar +1 visionado a TODOS los episodios de esta serie? Esto aumentará tus estadísticas totales.", async () => {
                 const sData = trackedShows[sId]; if(!sData.episodesWatched) sData.episodesWatched = {};
-                const today = new Date(); const eps = currentDetailEpisodesData.filter(ep => ep.airdate && new Date(ep.airdate) <= today);
+                const today = new Date(); const eps = currentDetailEpisodesData.filter(ep => core.isAiredEpisode(ep, today));
                 eps.forEach(ep => { sData.episodesWatched[ep.id] = (sData.episodesWatched[ep.id] || 0) + 1; });
                 await updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { episodesWatched: sData.episodesWatched });
                 refreshDetailAfterMarking(sId); queueUiRefresh(300); showToast("¡Se ha sumado +1 visionado a toda la serie!", "success");
@@ -2581,11 +2626,12 @@
         function renderHeatmap() {
             const chart = $('show-ratings-chart'); if(!chart || !currentDetailEpisodesData.length || !currentShowCommData) return;
             const sMap = {}; currentDetailEpisodesData.forEach(ep => { if(!sMap[ep.season]) sMap[ep.season]=[]; sMap[ep.season].push(ep); });
+            Object.values(sMap).forEach(eps => eps.sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0)));
             const seasons = Object.keys(sMap).sort((a,b)=>a-b);
             let maxEps = 0; seasons.forEach(s => { if(sMap[s].length > maxEps) maxEps = sMap[s].length; });
 
             let html = `<div class="overflow-x-auto"><table class="text-center text-xs border-collapse border-spacing-1 w-full" style="border-spacing: 4px; border-collapse: separate;"><thead><tr><th class="p-1"></th>`;
-            seasons.forEach(s => { html += `<th class="p-1 text-gray-400 font-bold uppercase text-[10px]">S${s}</th>`; });
+            seasons.forEach(s => { html += `<th class="p-1 text-gray-400 font-bold uppercase text-[10px]">${Number(s) === 0 ? 'Esp.' : `S${s}`}</th>`; });
             html += `</tr></thead><tbody>`;
 
             for(let r=0; r<maxEps; r++) {
@@ -2664,7 +2710,9 @@
             epTitle.classList.toggle('bt-episode-title', !ep.isCustom);
             if (!ep.isCustom) translateEpisodeTitleElement(epTitle);
             setSummaryContent('episode', ep.summary || (ep.isCustom ? 'Episodio añadido a mano: TVMaze aún no lo ha publicado.' : 'Sin sinopsis.'));
-            $('ep-modal-badge').textContent = `Temporada ${ep.season} • Episodio ${ep.number} (#${ep.globalNumber||'?'})`;
+            $('ep-modal-badge').textContent = core.isSpecialEpisode(ep)
+                ? `Especial ${ep.number} • nº ${ep.absoluteNumber || '?'}`
+                : `Temporada ${ep.season} • Episodio ${ep.number} (nº ${ep.absoluteNumber || '?'})`;
             $('ep-modal-img').src = core.safeUrl(ep.image?.original || ep.image?.medium || currentDetailApiData?.image?.original || currentDetailApiData?.image?.medium, '');
 
             const curIdx = currentDetailEpisodesData.findIndex(e => e.id.toString() === epId);

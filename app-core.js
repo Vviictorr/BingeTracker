@@ -8,7 +8,7 @@
 (function (global) {
     'use strict';
 
-    var APP_VERSION = 'v6 · 11 dic 2026';
+    var APP_VERSION = 'v7 · 11 dic 2026';
     var NAV_VIEWS = ['dashboard', 'library', 'search', 'community', 'profile'];
     var LIBRARY_FILTERS = ['all', 'watching', 'planned', 'completed', 'dropped'];
     var LIBRARY_SORTS = ['name', 'progress', 'rating', 'episodes'];
@@ -320,11 +320,101 @@
         return finiteNumber(ep.season, 0) + ':' + finiteNumber(ep.number, 0);
     }
 
+    // --- Ronda 7: especiales y número absoluto ---
+    // TVMaze publica los especiales con `number: null`, la temporada a la
+    // que pertenecen y un tipo: `significant_special` (importante para la
+    // trama, p. ej. un especial puente entre temporadas) o
+    // `insignificant_special` (resúmenes, clips y extras). Solo cuentan
+    // los significativos: meter también los insignificantes dispararía
+    // el total de series como Doctor Who (+101) y rompería el progreso
+    // de todo el mundo. Los manuales de temporada 0 son especiales.
+    function isSpecialEpisode(ep) {
+        if (!ep || typeof ep !== 'object') return false;
+        return ep.isSpecial === true
+            || ep.type === 'significant_special'
+            || ep.type === 'insignificant_special'
+            || finiteNumber(ep.season, -1) === 0;
+    }
+
+    function isCountedApiEpisode(ep) {
+        if (!ep || typeof ep !== 'object' || normalizeEpisodeId(ep.id) === null) return false;
+        return !ep.type || ep.type === 'regular' || ep.type === 'significant_special';
+    }
+
+    // Instante de emisión para ordenar: airstamp si existe; si no, el día
+    // de calendario a mediodía UTC (solo ordena, no se enseña como hora).
+    function episodeAirTimestamp(ep) {
+        if (!ep) return null;
+        if (ep.airstamp) {
+            var stamp = Date.parse(ep.airstamp);
+            if (Number.isFinite(stamp)) return stamp;
+        }
+        var parts = parseAirdateParts(ep.airdate);
+        return parts ? Date.UTC(parts.year, parts.month - 1, parts.day, 12) : null;
+    }
+
+    // Orden de emisión: primero los fechados por instante; a igual día,
+    // el regular antes que el especial y luego por temporada/número (así
+    // dos partes de un especial el mismo día van en su orden). Los sin
+    // fecha van al final por temporada/número (especiales los últimos).
+    function compareByAirOrder(a, b) {
+        var aTime = episodeAirTimestamp(a);
+        var bTime = episodeAirTimestamp(b);
+        if (aTime !== null && bTime !== null && aTime !== bTime) return aTime - bTime;
+        if (aTime !== null && bTime === null) return -1;
+        if (aTime === null && bTime !== null) return 1;
+        var aSpecial = isSpecialEpisode(a) ? 1 : 0;
+        var bSpecial = isSpecialEpisode(b) ? 1 : 0;
+        if (aTime !== null && aSpecial !== bSpecial) return aSpecial - bSpecial;
+        var aSeason = finiteNumber(a && a.season, 0) || 9999;
+        var bSeason = finiteNumber(b && b.season, 0) || 9999;
+        if (aSeason !== bSeason) return aSeason - bSeason;
+        var aNumber = a && a.number != null ? finiteNumber(a.number, 999999) : 999999;
+        var bNumber = b && b.number != null ? finiteNumber(b.number, 999999) : 999999;
+        if (aNumber !== bNumber) return aNumber - bNumber;
+        return String((a && a.id) || '').localeCompare(String((b && b.id) || ''));
+    }
+
+    // Número absoluto (1, 2, 3…) contando en orden de emisión: regulares,
+    // especiales de TVMaze y manuales. Es el número que Víctor espera:
+    // Sendokai con sus dos Sengate manuales llega al 59, no al 57.
+    function assignAbsoluteNumbers(episodes) {
+        var sorted = (Array.isArray(episodes) ? episodes : []).slice().sort(compareByAirOrder);
+        sorted.forEach(function (ep, index) { if (ep) ep.absoluteNumber = index + 1; });
+        return sorted;
+    }
+
+    // Normaliza los episodios de TVMaze: fuera los especiales
+    // insignificantes; los significativos pasan a temporada 0 con número
+    // correlativo por orden de emisión (Especial 1, 2…), conservando la
+    // temporada original. Así un manual especial 0:1 se deduplica contra
+    // el primer especial que TVMaze publique, igual que un regular.
+    function normalizeApiEpisodes(apiEpisodes) {
+        var counted = (Array.isArray(apiEpisodes) ? apiEpisodes : []).filter(isCountedApiEpisode);
+        var specials = counted.filter(function (ep) { return ep.type === 'significant_special'; })
+            .slice().sort(compareByAirOrder);
+        var specialNumbers = {};
+        specials.forEach(function (ep, index) { specialNumbers[String(ep.id)] = index + 1; });
+        return counted.map(function (ep) {
+            var copy = {};
+            Object.keys(ep).forEach(function (key) { copy[key] = ep[key]; });
+            if (ep.type === 'significant_special') {
+                copy.originalSeason = finiteNumber(ep.season, 0);
+                copy.season = 0;
+                copy.number = specialNumbers[String(ep.id)];
+                copy.isSpecial = true;
+            }
+            return copy;
+        });
+    }
+
     // Manuales que TVMaze ya publica con la misma temporada+número: quedan
     // ocultos (no se borran; si TVMaze retirara el episodio, reaparecen).
+    // Vale también para especiales: manual 0:1 contra el Especial 1 de
+    // TVMaze ya normalizado.
     function findSupersededCustomEpisodes(apiEpisodes, customEpisodes) {
         var apiKeys = {};
-        (Array.isArray(apiEpisodes) ? apiEpisodes : []).forEach(function (ep) {
+        normalizeApiEpisodes(apiEpisodes).forEach(function (ep) {
             var key = episodeSeasonNumberKey(ep);
             if (key) apiKeys[key] = ep;
         });
@@ -335,21 +425,24 @@
         });
     }
 
-    // Lista única para la interfaz: TVMaze + manuales visibles, ordenada.
+    // Lista única para la interfaz: TVMaze (con especiales significativos)
+    // + manuales visibles, en orden de emisión y con número absoluto.
     function mergeEpisodes(apiEpisodes, customEpisodes) {
-        var api = (Array.isArray(apiEpisodes) ? apiEpisodes : []).filter(function (ep) {
-            return ep && typeof ep === 'object' && normalizeEpisodeId(ep.id) !== null;
-        });
+        var api = normalizeApiEpisodes(apiEpisodes);
         var supersededIds = {};
-        findSupersededCustomEpisodes(api, customEpisodes).forEach(function (pair) {
+        findSupersededCustomEpisodes(apiEpisodes, customEpisodes).forEach(function (pair) {
             supersededIds[pair.custom.id] = true;
         });
         var manual = sanitizeCustomEpisodes(customEpisodes)
             .filter(function (ep) { return !supersededIds[ep.id]; })
             .map(function (ep) {
-                return { id: ep.id, season: ep.season, number: ep.number, name: ep.name, airdate: ep.airdate || null, summary: '', image: null, isCustom: true };
+                return {
+                    id: ep.id, season: ep.season, number: ep.number, name: ep.name,
+                    airdate: ep.airdate || null, summary: '', image: null,
+                    isCustom: true, isSpecial: ep.season === 0
+                };
             });
-        return api.concat(manual).sort(compareEpisodes);
+        return assignAbsoluteNumbers(api.concat(manual));
     }
 
     // Si un manual queda sustituido por TVMaze, su «visto» pasa al episodio
@@ -411,9 +504,30 @@
             && !(stateEntry && stateEntry.completedAudit === COMPLETED_AUDIT_VERSION);
     }
 
+    // Ronda 7: la primera vez que corre esta versión hay que revisar
+    // TODAS las series aunque su última comprobación sea reciente, para
+    // que los especiales entren en el total y en el progreso nada más
+    // entrar. La marca vive en localStorage, nunca en Firestore.
+    var SPECIALS_AUDIT_VERSION = 'v7';
+
+    function needsSpecialsAudit(stateEntry) {
+        return !(stateEntry && stateEntry.specialsAudit === SPECIALS_AUDIT_VERSION);
+    }
+
+    // En esa primera comprobación los especiales ya emitidos no son
+    // «episodios nuevos»: entran en la base en silencio, sin aviso. Sí
+    // cuentan para el progreso y para que una terminada con un especial
+    // sin ver vuelva a «viendo» (eso lo decide el estado, no el aviso).
+    function suppressSpecialsOnFirstAudit(freshEpisodes, stateEntry) {
+        var list = Array.isArray(freshEpisodes) ? freshEpisodes : [];
+        if (!needsSpecialsAudit(stateEntry)) return list;
+        return list.filter(function (ep) { return !isSpecialEpisode(ep); });
+    }
+
     function shouldRefreshShow(lastCheckedAt, now, force, opts) {
         if (force) return true;
         if (opts && needsCompletedAudit(opts.status, opts.stateEntry)) return true;
+        if (opts && opts.stateEntry && needsSpecialsAudit(opts.stateEntry)) return true;
         var last = finiteNumber(lastCheckedAt, 0);
         var current = now instanceof Date ? now.getTime() : finiteNumber(now, Date.now());
         return !last || current - last >= REFRESH_INTERVAL_MS;
@@ -622,10 +736,12 @@
     ];
 
     function episodeCode(ep) {
+        if (isSpecialEpisode(ep)) return 'Especial ' + finiteNumber(ep && ep.number, 0);
         return 'T' + finiteNumber(ep && ep.season, 0) + 'E' + finiteNumber(ep && ep.number, 0);
     }
 
     // «T3E1–E3» si son consecutivos de la misma temporada; si no, el primero.
+    // Los especiales consecutivos van como «Especiales 1–2».
     function episodeRangeLabel(episodes) {
         var eps = (Array.isArray(episodes) ? episodes : []).slice().sort(compareEpisodes);
         if (!eps.length) return '';
@@ -636,6 +752,9 @@
             return finiteNumber(ep.season, 0) === finiteNumber(first.season, 0)
                 && finiteNumber(ep.number, 0) === finiteNumber(first.number, 0) + index;
         });
+        if (consecutive && isSpecialEpisode(first)) {
+            return 'Especiales ' + finiteNumber(first.number, 0) + '–' + finiteNumber(last.number, 0);
+        }
         if (consecutive) return 'T' + finiteNumber(first.season, 0) + 'E' + finiteNumber(first.number, 0) + '–E' + finiteNumber(last.number, 0);
         return episodeCode(first) + ' y ' + (eps.length - 1) + ' más';
     }
@@ -650,7 +769,7 @@
         var cards = [];
         (Array.isArray(entries) ? entries : []).forEach(function (entry) {
             if (!entry || entry.status === 'dropped') return;
-            var episodes = (Array.isArray(entry.episodes) ? entry.episodes : []).slice().sort(compareEpisodes);
+            var episodes = assignAbsoluteNumbers(Array.isArray(entry.episodes) ? entry.episodes : []);
             var watched = entry.episodesWatched && typeof entry.episodesWatched === 'object' ? entry.episodesWatched : {};
             var byDay = {};
             var dayOrder = [];
@@ -670,9 +789,10 @@
                 });
                 var eps = group.items.map(function (item) { return item.ep; });
                 var first = group.items[0];
-                // Anteriores ya emitidos (antes de hoy) sin ver: para ponerse al día.
+                // Anteriores ya emitidos (antes de hoy) sin ver, en orden
+                // de emisión (un especial puente cuenta): para ponerse al día.
                 var pendingBefore = episodes.filter(function (ep) {
-                    if (compareEpisodes(ep, eps[0]) >= 0) return false;
+                    if (finiteNumber(ep.absoluteNumber, 0) >= finiteNumber(eps[0].absoluteNumber, 0)) return false;
                     if (Number(watched[String(ep.id)]) > 0) return false;
                     var info = episodeAirInfo(ep, entry.apiData);
                     if (!info) return false;
@@ -694,8 +814,9 @@
                     dayDiff: group.dayDiff,
                     countdown: countdownLabel(group.dayDiff),
                     bucket: upcomingBucketKey(group.dayDiff),
-                    isSeasonPremiere: eps.some(function (ep) { return finiteNumber(ep.number, 0) === 1; }),
+                    isSeasonPremiere: eps.some(function (ep) { return !isSpecialEpisode(ep) && finiteNumber(ep.number, 0) === 1; }),
                     hasManual: eps.some(function (ep) { return !!ep.isCustom; }),
+                    hasSpecial: eps.some(function (ep) { return isSpecialEpisode(ep); }),
                     pendingBefore: pendingBefore
                 });
             });
@@ -923,6 +1044,14 @@
         sanitizeCustomEpisode: sanitizeCustomEpisode,
         sanitizeCustomEpisodes: sanitizeCustomEpisodes,
         mergeEpisodes: mergeEpisodes,
+        isSpecialEpisode: isSpecialEpisode,
+        normalizeApiEpisodes: normalizeApiEpisodes,
+        compareByAirOrder: compareByAirOrder,
+        assignAbsoluteNumbers: assignAbsoluteNumbers,
+        episodeCode: episodeCode,
+        needsSpecialsAudit: needsSpecialsAudit,
+        suppressSpecialsOnFirstAudit: suppressSpecialsOnFirstAudit,
+        SPECIALS_AUDIT_VERSION: SPECIALS_AUDIT_VERSION,
         findSupersededCustomEpisodes: findSupersededCustomEpisodes,
         migrateWatchedForSuperseded: migrateWatchedForSuperseded,
         findNewAiredEpisodes: findNewAiredEpisodes,
