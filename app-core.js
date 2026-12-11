@@ -8,7 +8,7 @@
 (function (global) {
     'use strict';
 
-    var APP_VERSION = 'v7 · 11 dic 2026';
+    var APP_VERSION = 'v8 · 11 dic 2026';
     var NAV_VIEWS = ['dashboard', 'library', 'search', 'community', 'profile'];
     var LIBRARY_FILTERS = ['all', 'watching', 'planned', 'completed', 'dropped'];
     var LIBRARY_SORTS = ['name', 'progress', 'rating', 'episodes'];
@@ -244,8 +244,22 @@
 
     function showProgress(show) {
         var map = show && show.episodesWatched && typeof show.episodesWatched === 'object' ? show.episodesWatched : {};
-        var watched = Object.keys(map).filter(function (k) { return Number(map[k]) > 0; }).length;
+        // Ronda 8: los especiales se ven y se pueden marcar, pero no
+        // cuentan para terminar la serie ni para el progreso. Los
+        // especiales manuales se conocen por customEpisodes (temporada
+        // 0) y se excluyen del numerador; totalEpisodes ya es el total
+        // sin especiales (computeShowRefresh). Un especial de TVMaze
+        // marcado no se puede distinguir aquí sin pedir la ficha, así
+        // que el numerador se tapa en el total para no pasar del 100 %.
+        var manualSpecialIds = {};
+        (show && Array.isArray(show.customEpisodes) ? show.customEpisodes : []).forEach(function (ep) {
+            if (ep && finiteNumber(ep.season, -1) === 0 && ep.id) manualSpecialIds[String(ep.id)] = true;
+        });
+        var watched = Object.keys(map).filter(function (k) {
+            return Number(map[k]) > 0 && !manualSpecialIds[k];
+        }).length;
         var total = Math.max(1, finiteNumber(show && show.totalEpisodes, 1));
+        watched = Math.min(watched, total);
         return { watched: watched, total: total, pct: Math.min(100, Math.round((watched / total) * 100)) };
     }
 
@@ -280,13 +294,23 @@
             var parsed = new Date(airdate + 'T12:00:00');
             if (isNaN(parsed.getTime())) airdate = '';
         }
-        return {
+        var clean = {
             id: raw.id,
             season: season,
             number: number,
             name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 300) : 'Episodio ' + number,
             airdate: airdate
         };
+        // Ronda 8: episodio normal intercalado antes de un episodio
+        // oficial (p. ej. Sendokai Sengate antes del T3E1). season/number
+        // son la temporada y el episodio ANTES del que va; insertOrder
+        // ordena varios intercalados ante el mismo episodio. Campos
+        // opcionales: los manuales antiguos no los traen y van igual.
+        if (raw.insertBefore === true && season >= 1) {
+            clean.insertBefore = true;
+            clean.insertOrder = Math.min(1000, Math.max(1, Math.floor(finiteNumber(raw.insertOrder, 1))));
+        }
+        return clean;
     }
 
     function sanitizeCustomEpisodes(raw) {
@@ -297,13 +321,26 @@
         raw.forEach(function (item) {
             var ep = sanitizeCustomEpisode(item);
             if (!ep || byId[ep.id]) return;
-            var key = ep.season + ':' + ep.number;
+            var key = ep.insertBefore
+                ? 'ins:' + ep.season + ':' + ep.number + ':' + ep.insertOrder
+                : ep.season + ':' + ep.number;
             if (bySeasonNumber[key]) return;
             byId[ep.id] = true;
             bySeasonNumber[key] = true;
             result.push(ep);
         });
-        return result.sort(compareEpisodes);
+        return result.sort(compareCustomEpisodes);
+    }
+
+    function compareCustomEpisodes(a, b) {
+        // Intercalados ante el mismo episodio, por su orden; el resto,
+        // por temporada/número como siempre.
+        var aKey = a && a.insertBefore ? finiteNumber(a.number, 0) - 0.5 + finiteNumber(a.insertOrder, 1) / 10000 : finiteNumber(a && a.number, 0);
+        var bKey = b && b.insertBefore ? finiteNumber(b.number, 0) - 0.5 + finiteNumber(b.insertOrder, 1) / 10000 : finiteNumber(b && b.number, 0);
+        var seasonDiff = finiteNumber(a && a.season, 0) - finiteNumber(b && b.season, 0);
+        if (seasonDiff) return seasonDiff;
+        if (aKey !== bKey) return aKey - bKey;
+        return String((a && a.airdate) || '').localeCompare(String((b && b.airdate) || ''));
     }
 
     function compareEpisodes(a, b) {
@@ -336,6 +373,24 @@
             || finiteNumber(ep.season, -1) === 0;
     }
 
+    // Ronda 8: intercalado = episodio normal de trama metido a mano
+    // antes de un episodio oficial (Sengate antes del T3E1). Cuenta
+    // como un episodio normal en todo: progreso, total y absoluto.
+    function isInsertedEpisode(ep) {
+        return !!(ep && typeof ep === 'object' && ep.insertBefore === true && finiteNumber(ep.season, 0) >= 1);
+    }
+
+    // Ronda 8: los especiales salen y se pueden marcar/valorar, pero
+    // NO cuentan para terminar la serie: ni progreso, ni estado, ni
+    // siguiente episodio obligatorio, ni pendientes que bloqueen.
+    function countsForCompletion(ep) {
+        return !!ep && !isSpecialEpisode(ep);
+    }
+
+    function countedEpisodes(episodes) {
+        return (Array.isArray(episodes) ? episodes : []).filter(countsForCompletion);
+    }
+
     function isCountedApiEpisode(ep) {
         if (!ep || typeof ep !== 'object' || normalizeEpisodeId(ep.id) === null) return false;
         return !ep.type || ep.type === 'regular' || ep.type === 'significant_special';
@@ -366,6 +421,21 @@
         var aSpecial = isSpecialEpisode(a) ? 1 : 0;
         var bSpecial = isSpecialEpisode(b) ? 1 : 0;
         if (aTime !== null && aSpecial !== bSpecial) return aSpecial - bSpecial;
+        // Intercalados el mismo día que su episodio destino: antes que él
+        // y entre ellos por insertOrder.
+        var aInserted = isInsertedEpisode(a);
+        var bInserted = isInsertedEpisode(b);
+        if (aInserted && bInserted
+            && finiteNumber(a.season, 0) === finiteNumber(b.season, 0)
+            && finiteNumber(a.number, 0) === finiteNumber(b.number, 0)) {
+            return finiteNumber(a.insertOrder, 1) - finiteNumber(b.insertOrder, 1);
+        }
+        if (aInserted && !bInserted
+            && finiteNumber(a.season, 0) === finiteNumber(b && b.season, 0)
+            && finiteNumber(a.number, 0) === finiteNumber(b && b.number, 0)) return -1;
+        if (bInserted && !aInserted
+            && finiteNumber(b.season, 0) === finiteNumber(a && a.season, 0)
+            && finiteNumber(b.number, 0) === finiteNumber(a && a.number, 0)) return 1;
         var aSeason = finiteNumber(a && a.season, 0) || 9999;
         var bSeason = finiteNumber(b && b.season, 0) || 9999;
         if (aSeason !== bSeason) return aSeason - bSeason;
@@ -380,6 +450,31 @@
     // Sendokai con sus dos Sengate manuales llega al 59, no al 57.
     function assignAbsoluteNumbers(episodes) {
         var sorted = (Array.isArray(episodes) ? episodes : []).slice().sort(compareByAirOrder);
+        // Un intercalado va justo antes de su episodio destino aunque la
+        // fecha puesta sea otra: su sitio es la posición elegida. Así
+        // Sengate queda 53/54 y el T3E1 pasa a 55. Si el destino aún no
+        // existe en TVMaze, se queda donde lo pone su fecha.
+        var inserted = sorted.filter(isInsertedEpisode);
+        if (inserted.length) {
+            var rest = sorted.filter(function (ep) { return !isInsertedEpisode(ep); });
+            inserted.slice().sort(function (a, b) {
+                return finiteNumber(a.season, 0) - finiteNumber(b.season, 0)
+                    || finiteNumber(a.number, 0) - finiteNumber(b.number, 0)
+                    || finiteNumber(a.insertOrder, 1) - finiteNumber(b.insertOrder, 1);
+            }).forEach(function (ep) {
+                var targetIndex = rest.findIndex(function (other) {
+                    return !isInsertedEpisode(other) && !isSpecialEpisode(other)
+                        && finiteNumber(other.season, 0) === finiteNumber(ep.season, 0)
+                        && finiteNumber(other.number, 0) === finiteNumber(ep.number, 0);
+                });
+                if (targetIndex >= 0) { rest.splice(targetIndex, 0, ep); return; }
+                // Sin destino todavía: en su sitio por fecha de emisión.
+                var byDate = rest.findIndex(function (other) { return compareByAirOrder(ep, other) < 0; });
+                if (byDate >= 0) rest.splice(byDate, 0, ep);
+                else rest.push(ep);
+            });
+            sorted = rest;
+        }
         sorted.forEach(function (ep, index) { if (ep) ep.absoluteNumber = index + 1; });
         return sorted;
     }
@@ -412,17 +507,60 @@
     // ocultos (no se borran; si TVMaze retirara el episodio, reaparecen).
     // Vale también para especiales: manual 0:1 contra el Especial 1 de
     // TVMaze ya normalizado.
+    // Título normalizado para reconocer un intercalado si TVMaze lo
+    // publica algún día: sin acentos ni signos y sin la parte final
+    // («Sendokai Sengate (1)» y «Sendokai Sengate» comparten base).
+    function episodeTitleBase(name) {
+        return String(name || '').toLocaleLowerCase('es-ES')
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .replace(/\(\s*(?:parte\s*)?\d+\s*\)\s*$/, '')
+            .replace(/\bparte\s*\d+\s*$/, '')
+            .replace(/[^a-z0-9]+/g, ' ')
+            .trim();
+    }
+
+    function episodeTitlePart(name) {
+        var match = /\(\s*(?:parte\s*)?(\d+)\s*\)\s*$/.exec(String(name || ''))
+            || /\bparte\s*(\d+)\s*$/i.exec(String(name || ''));
+        return match ? Number(match[1]) : null;
+    }
+
     function findSupersededCustomEpisodes(apiEpisodes, customEpisodes) {
+        var api = normalizeApiEpisodes(apiEpisodes);
         var apiKeys = {};
-        normalizeApiEpisodes(apiEpisodes).forEach(function (ep) {
+        api.forEach(function (ep) {
             var key = episodeSeasonNumberKey(ep);
             if (key) apiKeys[key] = ep;
         });
-        return sanitizeCustomEpisodes(customEpisodes).filter(function (ep) {
-            return !!apiKeys[episodeSeasonNumberKey(ep)];
-        }).map(function (ep) {
-            return { custom: ep, apiEpisode: apiKeys[episodeSeasonNumberKey(ep)] };
+        var result = [];
+        sanitizeCustomEpisodes(customEpisodes).forEach(function (ep) {
+            if (!ep.insertBefore) {
+                var byKey = apiKeys[episodeSeasonNumberKey(ep)];
+                if (byKey) result.push({ custom: ep, apiEpisode: byKey });
+                return;
+            }
+            // Un intercalado NO se deduplica contra su episodio destino
+            // (T3E1 oficial): es otro episodio de trama. Solo queda
+            // sustituido si TVMaze publica ese mismo episodio, como
+            // especial o desplazando la temporada: mismo título base
+            // (y misma parte si ambos la dicen) y, si el oficial es un
+            // especial, además misma fecha de emisión. Así su visto y
+            // su valoración pasan al oficial y no se duplica.
+            var base = episodeTitleBase(ep.name);
+            if (!base) return;
+            var part = episodeTitlePart(ep.name);
+            var match = api.find(function (official) {
+                if (episodeTitleBase(official.name) !== base) return false;
+                var officialPart = episodeTitlePart(official.name);
+                if (part !== null && officialPart !== null && part !== officialPart) return false;
+                if (isSpecialEpisode(official)) {
+                    return !!ep.airdate && official.airdate === ep.airdate;
+                }
+                return true;
+            });
+            if (match) result.push({ custom: ep, apiEpisode: match });
         });
+        return result;
     }
 
     // Lista única para la interfaz: TVMaze (con especiales significativos)
@@ -436,11 +574,16 @@
         var manual = sanitizeCustomEpisodes(customEpisodes)
             .filter(function (ep) { return !supersededIds[ep.id]; })
             .map(function (ep) {
-                return {
+                var mapped = {
                     id: ep.id, season: ep.season, number: ep.number, name: ep.name,
                     airdate: ep.airdate || null, summary: '', image: null,
                     isCustom: true, isSpecial: ep.season === 0
                 };
+                if (ep.insertBefore) {
+                    mapped.insertBefore = true;
+                    mapped.insertOrder = ep.insertOrder;
+                }
+                return mapped;
             });
         return assignAbsoluteNumbers(api.concat(manual));
     }
@@ -518,6 +661,16 @@
     // «episodios nuevos»: entran en la base en silencio, sin aviso. Sí
     // cuentan para el progreso y para que una terminada con un especial
     // sin ver vuelva a «viendo» (eso lo decide el estado, no el aviso).
+    // Ronda 8: la primera vez que corre esta versión hay que revisar
+    // TODAS las series para que totalEpisodes pase a ser el total sin
+    // especiales (en la v7 los incluía) y para devolver a «terminada»
+    // la que solo volvió a «viendo» por un especial sin ver.
+    var TOTALS_AUDIT_VERSION = 'v8';
+
+    function needsTotalsAudit(stateEntry) {
+        return !(stateEntry && stateEntry.totalsAudit === TOTALS_AUDIT_VERSION);
+    }
+
     function suppressSpecialsOnFirstAudit(freshEpisodes, stateEntry) {
         var list = Array.isArray(freshEpisodes) ? freshEpisodes : [];
         if (!needsSpecialsAudit(stateEntry)) return list;
@@ -528,6 +681,7 @@
         if (force) return true;
         if (opts && needsCompletedAudit(opts.status, opts.stateEntry)) return true;
         if (opts && opts.stateEntry && needsSpecialsAudit(opts.stateEntry)) return true;
+        if (opts && opts.stateEntry && needsTotalsAudit(opts.stateEntry)) return true;
         var last = finiteNumber(lastCheckedAt, 0);
         var current = now instanceof Date ? now.getTime() : finiteNumber(now, Date.now());
         return !last || current - last >= REFRESH_INTERVAL_MS;
@@ -549,14 +703,17 @@
         if (!apiData || typeof apiData !== 'object') return { updates: {}, totalEpisodes: finiteNumber(stored.totalEpisodes, 0), mergedEpisodes: [] };
         var apiEpisodes = apiData._embedded && Array.isArray(apiData._embedded.episodes) ? apiData._embedded.episodes : [];
         var merged = mergeEpisodes(apiEpisodes, customEpisodes != null ? customEpisodes : stored.customEpisodes);
+        // Ronda 8: el total guardado es el de episodios que cuentan
+        // para terminar la serie (sin especiales; los intercalados sí).
+        var countedTotal = countedEpisodes(merged).length;
         var updates = {};
-        if (finiteNumber(stored.totalEpisodes, -1) !== merged.length) updates.totalEpisodes = merged.length;
+        if (finiteNumber(stored.totalEpisodes, -1) !== countedTotal) updates.totalEpisodes = countedTotal;
         if (typeof apiData.name === 'string' && apiData.name.trim() && stored.name !== apiData.name) updates.name = apiData.name.slice(0, 300);
         var image = safeUrl(apiData.image && apiData.image.medium, '');
         if (image && stored.image !== image) updates.image = image;
         var runtime = Math.min(1000, Math.max(1, finiteNumber(apiData.averageRuntime || apiData.runtime, 0)));
         if (runtime > 1 && finiteNumber(stored.runtime, 0) !== runtime) updates.runtime = runtime;
-        return { updates: updates, totalEpisodes: merged.length, mergedEpisodes: merged };
+        return { updates: updates, totalEpisodes: countedTotal, mergedEpisodes: merged };
     }
 
     // Ronda 5, corregida en la Ronda 6 a petición de Víctor: una serie
@@ -576,7 +733,11 @@
     function decideShowStatusAfterRefresh(input) {
         var data = input && typeof input === 'object' ? input : {};
         var status = SHOW_STATUSES.indexOf(data.status) >= 0 ? data.status : 'planned';
-        var episodes = Array.isArray(data.episodes) ? data.episodes : [];
+        var allEpisodes = Array.isArray(data.episodes) ? data.episodes : [];
+        // Ronda 8: solo los episodios que cuentan deciden el estado.
+        // Un especial emitido sin ver ni resucita una terminada ni
+        // impide terminarla.
+        var episodes = countedEpisodes(allEpisodes);
         var watchedMap = data.episodesWatched && typeof data.episodesWatched === 'object' ? data.episodesWatched : {};
         var now = data.now instanceof Date ? data.now : new Date(data.now == null ? Date.now() : data.now);
         var aired = episodes.filter(function (ep) { return ep && isAiredEpisode(ep, now); });
@@ -599,7 +760,23 @@
             freshUnwatchedCount: freshUnwatched
         };
         if (status === 'dropped') { result.reason = 'abandonada-no-se-toca'; return result; }
-        if (!unwatchedAired.length) return result;
+        if (!unwatchedAired.length) {
+            // Auditoría v8 (solo la primera vez): si una serie quedó en
+            // «viendo» en la v7 únicamente por un especial sin ver y
+            // todos los que cuentan están vistos, vuelve a «terminada».
+            // Fuera de la auditoría no se pisa un «viendo» manual.
+            var unwatchedSpecials = allEpisodes.filter(function (ep) {
+                return ep && isSpecialEpisode(ep) && isAiredEpisode(ep, now)
+                    && !(Number(watchedMap[String(ep.id)]) > 0);
+            }).length;
+            if (data.returnCompletedIfSpecialsOnly === true && status === 'watching'
+                && watchedAired > 0 && unwatchedSpecials > 0) {
+                result.status = 'completed';
+                result.changed = true;
+                result.reason = 'solo-especiales-sin-ver';
+            }
+            return result;
+        }
         if (status === 'completed') {
             result.status = 'watching';
             result.changed = true;
@@ -737,6 +914,9 @@
 
     function episodeCode(ep) {
         if (isSpecialEpisode(ep)) return 'Especial ' + finiteNumber(ep && ep.number, 0);
+        // Intercalado: sin número oficial que confundir con el destino;
+        // su sitio lo dice el número absoluto («T3 · nº 53 · Manual»).
+        if (isInsertedEpisode(ep)) return 'T' + finiteNumber(ep.season, 0);
         return 'T' + finiteNumber(ep && ep.season, 0) + 'E' + finiteNumber(ep && ep.number, 0);
     }
 
@@ -748,6 +928,11 @@
         if (eps.length === 1) return episodeCode(eps[0]);
         var first = eps[0];
         var last = eps[eps.length - 1];
+        if (eps.some(isInsertedEpisode)) {
+            var codes = eps.map(episodeCode);
+            return codes.filter(function (code, index) { return codes.indexOf(code) === index; }).join(' + ')
+                + (eps.length > 1 ? ' · ' + eps.length + ' episodios' : '');
+        }
         var consecutive = eps.every(function (ep, index) {
             return finiteNumber(ep.season, 0) === finiteNumber(first.season, 0)
                 && finiteNumber(ep.number, 0) === finiteNumber(first.number, 0) + index;
@@ -789,9 +974,12 @@
                 });
                 var eps = group.items.map(function (item) { return item.ep; });
                 var first = group.items[0];
-                // Anteriores ya emitidos (antes de hoy) sin ver, en orden
-                // de emisión (un especial puente cuenta): para ponerse al día.
+                // Anteriores ya emitidos (antes de hoy) sin ver que cuentan
+                // para terminar (un especial no bloquea): ponerse al día.
                 var pendingBefore = episodes.filter(function (ep) {
+                    // Ronda 8: un especial anterior sin ver no bloquea
+                    // ni cuenta como pendiente para ponerse al día.
+                    if (!countsForCompletion(ep)) return false;
                     if (finiteNumber(ep.absoluteNumber, 0) >= finiteNumber(eps[0].absoluteNumber, 0)) return false;
                     if (Number(watched[String(ep.id)]) > 0) return false;
                     var info = episodeAirInfo(ep, entry.apiData);
@@ -814,7 +1002,7 @@
                     dayDiff: group.dayDiff,
                     countdown: countdownLabel(group.dayDiff),
                     bucket: upcomingBucketKey(group.dayDiff),
-                    isSeasonPremiere: eps.some(function (ep) { return !isSpecialEpisode(ep) && finiteNumber(ep.number, 0) === 1; }),
+                    isSeasonPremiere: eps.some(function (ep) { return !isSpecialEpisode(ep) && !isInsertedEpisode(ep) && finiteNumber(ep.number, 0) === 1; }),
                     hasManual: eps.some(function (ep) { return !!ep.isCustom; }),
                     hasSpecial: eps.some(function (ep) { return isSpecialEpisode(ep); }),
                     pendingBefore: pendingBefore
@@ -941,6 +1129,7 @@
                 epName: typeof h.epName === 'string' ? h.epName.slice(0, 300) : '',
                 s: finiteNumber(h.s, 0),
                 e: finiteNumber(h.e, 0),
+                ins: h.ins === true,
                 img: safeUrl(h.img, ''),
                 date: typeof h.date === 'string' ? h.date.slice(0, 40) : new Date(0).toISOString()
             };
@@ -1045,6 +1234,9 @@
         sanitizeCustomEpisodes: sanitizeCustomEpisodes,
         mergeEpisodes: mergeEpisodes,
         isSpecialEpisode: isSpecialEpisode,
+        isInsertedEpisode: isInsertedEpisode,
+        countsForCompletion: countsForCompletion,
+        countedEpisodes: countedEpisodes,
         normalizeApiEpisodes: normalizeApiEpisodes,
         compareByAirOrder: compareByAirOrder,
         assignAbsoluteNumbers: assignAbsoluteNumbers,
@@ -1052,6 +1244,8 @@
         needsSpecialsAudit: needsSpecialsAudit,
         suppressSpecialsOnFirstAudit: suppressSpecialsOnFirstAudit,
         SPECIALS_AUDIT_VERSION: SPECIALS_AUDIT_VERSION,
+        needsTotalsAudit: needsTotalsAudit,
+        TOTALS_AUDIT_VERSION: TOTALS_AUDIT_VERSION,
         findSupersededCustomEpisodes: findSupersededCustomEpisodes,
         migrateWatchedForSuperseded: migrateWatchedForSuperseded,
         findNewAiredEpisodes: findNewAiredEpisodes,
