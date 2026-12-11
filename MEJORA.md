@@ -412,3 +412,66 @@ En Desafío Champions Sendokai la app llegaba hasta el episodio 57 porque no con
 ### Pendiente de decisión de Víctor
 
 1. ¿Subir `mejora-v7` a GitHub como rama de prueba, o fusionarla en `main` para que le llegue a Pages y a la app instalada?
+
+---
+
+## Ronda 8 — especiales que no cuentan para terminar y episodios intercalados de trama
+
+Trabajo local en la rama `mejora-v8`, creada desde `origin/main` (Ronda 7 ya fusionada, PR #7). Sin push a GitHub, sin fusionar y sin tocar `main`.
+
+### Lo que reportó Víctor tras probar la v7
+
+1. «Está bien que los episodios especiales salgan, pero que no cuenten para terminar la serie».
+2. «Los episodios de Sendokai Sengate no son especiales porque forman parte de la trama; he intentado añadirlos como episodios normales en la temporada 3 poniéndolos como el 1 y el 2, pero no me deja» (la deduplicación impedía un manual T3E1/T3E2 porque TVMaze ya tiene esos números).
+
+### 1. Especiales visibles, pero no cuentan para terminar
+
+Los especiales (significativos de TVMaze y manuales de temporada 0) siguen saliendo en su sección, se pueden marcar vistos y valorar, salen en próximos estrenos con su distintivo y conservan su número absoluto cronológico. Lo que ya no hacen es contar para terminar la serie (`countsForCompletion`/`countedEpisodes` en `app-core.js`):
+
+- **Progreso y total:** `totalEpisodes` guardado es ahora el total sin especiales; el porcentaje de biblioteca, ficha y perfil público no baja por un especial sin ver ni sube por verlo (los especiales manuales se excluyen del numerador y este se tapa en el total). En la ficha, el círculo de progreso va sobre los episodios emitidos que cuentan.
+- **Estado:** una terminada con un especial emitido sin ver ya no vuelve a «viendo»; «sin comenzar» tampoco se mueve por un especial nuevo. Al marcar episodios, la serie se completa al ver todos los que cuentan, aunque quede un especial sin ver.
+- **Continuar viendo:** el siguiente episodio obligatorio es el primer emitido sin ver que cuenta; un especial nunca bloquea ni es el siguiente.
+- **Pendientes:** ni los «te faltan X por ver» de próximos estrenos ni las estadísticas de episodios/tiempo restantes cuentan especiales. «Marcar anteriores» marca los anteriores que cuentan (intercalados sí, especiales no) y solo se ofrece al marcar un episodio que cuenta.
+- **Marcar serie** marca los emitidos que cuentan y avisa de que los especiales no se marcan; marcar la temporada «Especiales» sigue funcionando si quiere marcarlos expresamente, y re-ver (+1) sigue sumando a todo lo emitido.
+- **Primera entrada con la v8:** se revisan todas las series aunque la comprobación sea reciente (marca `totalsAudit: 'v8'` en `localStorage`, nunca en Firestore) para recalcular el total sin especiales. Si una serie quedó en «viendo» en la v7 únicamente por un especial sin ver y todos los que cuentan están vistos, en esa auditoría vuelve a «terminada»; fuera de la auditoría no se pisa un «viendo» manual.
+
+### 2. Episodios manuales intercalados de trama
+
+Nuevo tipo en el formulario de episodio manual: **«Intercalado antes de un episodio»**, además de «Episodio normal» y «Especial». Es un episodio normal de trama metido a mano justo antes de un episodio oficial: temporada y «antes del episodio nº» son el destino, y un orden automático coloca varios intercalados ante el mismo episodio (Sengate 1 y 2 salen seguidos).
+
+- Se guarda en el `customEpisodes` ya existente con dos campos **opcionales nuevos**: `insertBefore: true` e `insertOrder`. Los manuales antiguos no los traen y funcionan igual; la copia de seguridad los incluye y las copias antiguas siguen importándose.
+- Cuenta como episodio normal en todo: progreso, total, estado, siguiente episodio, pendientes, marcar anteriores/temporada/serie, próximos estrenos e historial.
+- Su sitio es la posición elegida, justo antes del episodio destino, aunque la fecha puesta sea otra; si el destino aún no existe en TVMaze, se coloca por fecha. En la ficha va dentro de su temporada, antes del destino, con distintivo «Manual» y código sin número oficial que confundir («T3 · nº 53 · Manual»); en el modal, «Temporada 3 • Intercalado antes del episodio 1 (nº 53)». Se marca, valora, edita y borra igual que los demás, su título no se traduce y al recargar con él abierto se reabre.
+- **Deduplicación:** un intercalado convive con su episodio destino oficial (ya no salta el «ya está en TVMaze» al ponerlo antes del T3E1); los manuales normales/especiales corrientes siguen sin duplicar lo que TVMaze publica. Si TVMaze publica algún día ese mismo episodio —como especial con la misma fecha y título, o desplazando la temporada (T3E1/T3E2 pasan a ser Sengate)— el manual queda oculto sin borrarse, manda el oficial y su visto/valoración pasan al oficial, como con el resto de manuales.
+
+### Cómo añade Víctor Sengate ahora (tras subir/fusionar o por ZIP)
+
+Si en la v7 ya añadió Sengate como especiales, que los borre primero (lápiz en su tarjeta → Borrar) y los vuelva a crear como intercalados; al ser episodios manuales nuevos habrá que volver a marcarlos vistos y valorarlos. Después:
+
+1. Abrir la ficha de Desafío Champions Sendokai y pulsar «Añadir episodio manual».
+2. Tipo: **«Intercalado antes de un episodio»**. Temporada: **3**. Antes del episodio nº: **1**. Título: «Sendokai Sengate (1)». Fecha: 31/05/2025. Guardar.
+3. Repetir igual con título «Sendokai Sengate (2)» y la misma fecha 31/05/2025 (el orden 2 se pone solo).
+4. Resultado: dentro de la Temporada 3, antes del T3E1, como «T3 · nº 53 · Manual» y «T3 · nº 54 · Manual»; el T3E1 pasa a nº 55, el T3E5 a nº 59 y el total de la serie a 59, contando para progreso y para terminarla. Marcarlos vistos si ya los vio.
+
+### Versión y datos
+
+- Caché del service worker subida a `bingetracker-v8` y marca visible en Perfil: «BingeTracker v8 · 11 dic 2026».
+- `firebaseConfig` sin tocar (no aparece en el diff). Sin colecciones ni rutas nuevas; únicos campos nuevos, opcionales, `insertBefore`/`insertOrder` dentro de `customEpisodes` (y `ins` opcional en entradas del historial para no enseñar un falso T3E1). Ninguna función quitada.
+
+### Archivos
+
+- `app-core.js` (lógica pura: `isInsertedEpisode`, `countsForCompletion`, `countedEpisodes`, intercalados en saneado/fusión/número absoluto/deduplicación por título, total sin especiales, estado sin especiales con auditoría v8, progreso sin especiales, pendientes de estrenos sin especiales; `APP_VERSION` v8).
+- `index.html` (tipo Intercalado en el modal con orden automático, especiales fuera de progreso/estado/siguiente/pendientes/marcar serie, auditoría v8 en la actualización, código e historial de intercalado, marca v8).
+- `sw.js` (caché `bingetracker-v8`).
+- `MEJORA.md` (esta sección).
+
+### Pruebas
+
+- Lógica pura en Node: **33/33 pasadas** (caso Sendokai completo intercalado: total 59, Sengate 53/54, T3E1 55, T3E5 59, posición manda sobre fecha, progreso cuenta Sengate y sin él no llega al 100 %; especial sin ver no impide el 100 %, no resucita terminada, no mueve «sin comenzar» ni cuenta como pendiente, y sigue saliendo en próximos estrenos; auditoría v8 devuelve a terminada la que solo tenía un especial sin ver y fuerza revisión pese a caché reciente; intercalado no deduplica contra el T3E1, pero sí queda sustituido si TVMaze publica Sengate como especial de la misma fecha o desplazando la T3, con el visto migrado; manual normal sigue deduplicando; saneado de intercalados y manuales antiguos; copia con intercalados, reimportación y copia v2 antigua compatible; marca v8).
+- `node --check` OK en `app-core.js`, `sw.js` y los 3 scripts inline de `index.html`; sin ids duplicados (173 ids) y los `onclick`/`onchange` resuelven.
+- Servidor local: `/`, `/index.html`, `/app-core.js`, `/sw.js` y `/manifest.json` dan 200, y la raíz ya sirve la marca v8 con caché `bingetracker-v8`.
+- **No probado:** con la cuenta y biblioteca reales de Víctor (sin credenciales): añadir Sengate como intercalado en su ficha, ver el 59 en su móvil y que sus terminadas con especiales sin ver se queden terminadas quedan para su prueba tras subir/fusionar o por ZIP, con los pasos de arriba.
+
+### Pendiente de decisión de Víctor
+
+1. ¿Subir `mejora-v8` a GitHub como rama de prueba, o fusionarla en `main` para que le llegue a Pages y a la app instalada?

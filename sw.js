@@ -12,7 +12,7 @@
  * (bingetracker-v7, v8...) y la marca APP_VERSION de app-core.js. Si no,
  * el móvil puede seguir sirviendo la versión anterior.
  */
-const CACHE = 'bingetracker-v7';
+const CACHE = 'bingetracker-v8';
 const LOCAL_FILES = ['./', './index.html', './app-core.js', './manifest.json', './BingeTracker.png'];
 
 self.addEventListener('install', (event) => {
