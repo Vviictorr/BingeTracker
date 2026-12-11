@@ -39,7 +39,7 @@
     <style>
         body { background-color: #0B0F19; color: #ffffff; -webkit-tap-highlight-color: transparent; overflow-x: hidden; overscroll-behavior-y: none; }
         .glass-panel { background: rgba(21, 28, 44, 0.7); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.08); }
-        .glass-card { background: linear-gradient(145deg, rgba(31, 41, 63, 0.5) 0%, rgba(21, 28, 44, 0.7) 100%); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.05); transition: transform 0.2s ease, box-shadow 0.2s ease; }
+        .glass-card { background: linear-gradient(145deg, rgba(31, 41, 63, 0.5) 0%, rgba(21, 28, 44, 0.7) 100%); border: 1px solid rgba(255, 255, 255, 0.05); transition: transform 0.2s ease, box-shadow 0.2s ease; }
         .glass-card:hover { transform: translateY(-4px); box-shadow: 0 10px 30px -10px rgba(139, 92, 246, 0.3); border: 1px solid rgba(139, 92, 246, 0.3); }
         .text-gradient { background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-image: linear-gradient(to right, #8B5CF6, #10B981); }
 
@@ -407,7 +407,7 @@
                             <button type="button" onclick="exportBackup()" class="bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-5 py-3 rounded-xl font-bold text-sm transition"><i class="ph-bold ph-download-simple"></i> Exportar copia</button>
                             <label class="relative bg-white/10 hover:bg-white/20 transition-all rounded-xl px-5 py-3 border border-white/20 cursor-pointer text-sm font-bold text-white"><i class="ph-bold ph-upload-simple"></i> Importar copia<input type="file" id="backup-import-input" accept="application/json,.json" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleImportBackup(event)"></label>
                         </div>
-                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v4 · 11 dic 2026</span></p>
+                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v5 · 11 dic 2026</span></p>
                         <p class="text-xs text-gray-500 mt-1">Si tu móvil muestra una versión anterior, cierra la app del todo y vuelve a abrirla con conexión: se actualiza sola al arrancar.</p>
                     </div>
 
@@ -599,6 +599,14 @@
                     btn.className = active ? 'tab-btn bg-white/10 text-white px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors' : 'tab-btn text-gray-400 hover:text-white hover:bg-white/5 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors';
                     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
                 });
+                if (state.detailShowId) {
+                    var detail = document.getElementById('view-detail');
+                    if (detail) detail.classList.remove('translate-x-full');
+                    var detailLoading = document.getElementById('detail-loading');
+                    var detailContent = document.getElementById('detail-content');
+                    if (detailLoading) detailLoading.classList.remove('hidden');
+                    if (detailContent) detailContent.classList.add('hidden');
+                }
                 var search = document.getElementById('library-search'); if (search) search.value = state.libraryQuery || '';
                 var sort = document.getElementById('library-sort'); if (sort) sort.value = state.librarySort || 'name';
                 var followingGrid = document.getElementById('comm-following-grid');
@@ -677,6 +685,7 @@
         let currentModalEpId = null, unsubscribeCurrentEpComm = null, unsubscribeShowComm = null;
         let unsubscribeShows = null, unsubscribeFollowing = null, unsubscribeSettings = null;
         let currentShowCommData = null, currentDetailApiData = null;
+        let communitySubscribedShowId = null;
         let hasLoadedInitialData = false;
         let detailLoadToken = 0, episodeLoadToken = 0, publicProfileToken = 0;
         let dashboardRenderToken = 0, statsRenderToken = 0, showCommunityToken = 0;
@@ -696,13 +705,43 @@
         let languagePrompted = false;
         let languageChangedThisSession = false;
         let currentPublicProfileUid = null;
+        // Ronda 5: lo que hay que reabrir tras recargar. Hasta que se
+        // restaura, persistNavState debe conservarlo: antes, al iniciar
+        // sesión se persistía con currentDetailShowId=null y se borraba la
+        // serie guardada, así que al recargar dentro de una serie se salía
+        // a la vista de debajo (biblioteca/dashboard).
+        let pendingNavRestore = null;
         let detailSummaryOriginalHtml = '';
         let episodeSummaryOriginalHtml = '';
         const translationMemory = new Map();
         const translationInFlight = new Map();
         let translationUnavailableUntil = 0;
+        let translationActiveRequests = 0;
+        const translationWaiters = [];
+        function acquireTranslationSlot() {
+            if (translationActiveRequests < 3) { translationActiveRequests++; return Promise.resolve(); }
+            return new Promise(resolve => translationWaiters.push(resolve));
+        }
+        function releaseTranslationSlot() {
+            const next = translationWaiters.shift();
+            if (next) next(); else translationActiveRequests = Math.max(0, translationActiveRequests - 1);
+        }
+        async function fetchWithTimeout(url, timeoutMs) {
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = controller ? setTimeout(() => controller.abort(), timeoutMs || 12000) : null;
+            try {
+                return await fetch(url, controller ? { signal: controller.signal } : undefined);
+            } finally {
+                if (timer) clearTimeout(timer);
+            }
+        }
 
         function persistNavState() {
+            const overlay = core.navOverlayForPersist({
+                detailShowId: currentDetailShowId ? Number(currentDetailShowId) : null,
+                detailEpisodeId: currentModalEpId ? core.normalizeEpisodeId(currentModalEpId) : null,
+                publicProfileUid: currentPublicProfileUid || null
+            }, pendingNavRestore);
             navState = core.normalizeNavState({
                 ...navState,
                 uid: user?.uid || navState.uid || null,
@@ -711,10 +750,10 @@
                 libraryQuery: currentLibraryQuery,
                 librarySort: currentLibrarySort,
                 communityTab: currentCommunityTab,
-                detailShowId: currentDetailShowId ? Number(currentDetailShowId) : null,
+                detailShowId: overlay.detailShowId,
                 detailTab: currentDetailTab,
-                detailEpisodeId: currentModalEpId ? core.normalizeEpisodeId(currentModalEpId) : null,
-                publicProfileUid: currentPublicProfileUid || null,
+                detailEpisodeId: overlay.detailEpisodeId,
+                publicProfileUid: overlay.publicProfileUid,
                 updatedAt: Date.now()
             });
             try {
@@ -722,6 +761,23 @@
                 localStorage.setItem(NAV_STATE_KEY, json); // espejo global, legible antes del login
                 if (user?.uid) localStorage.setItem(`${NAV_STATE_KEY}:${user.uid}`, json);
             } catch (e) {}
+        }
+        // Re-renders agrupados: un snapshot de Firestore por cada escritura
+        // de la actualización automática disparaba un render completo por
+        // serie (dashboard/biblioteca/estadísticas + traducción), y la app
+        // se quedaba pillada. Ahora se agrupan en uno solo.
+        let uiRefreshTimer = null;
+        function queueUiRefresh(delayMs) {
+            if (uiRefreshTimer) return;
+            const delay = delayMs == null ? (libraryRefreshRunning ? 700 : 200) : delayMs;
+            uiRefreshTimer = setTimeout(() => {
+                uiRefreshTimer = null;
+                if (!user || !hasLoadedInitialData) return;
+                if (currentActiveView === 'dashboard') { renderDashboard(); renderHistoryUI(); }
+                else if (currentActiveView === 'library') renderLibrary();
+                else if (currentActiveView === 'profile') renderStats();
+                if (currentDetailShowId && $('view-detail').classList.contains('translate-x-full') === false) renderDetailProgressUI();
+            }, delay);
         }
         function readStoredNavState(uid) {
             try { return core.parseNavState(localStorage.getItem(`${NAV_STATE_KEY}:${uid}`)); } catch (e) { return null; }
@@ -800,14 +856,20 @@
             if (translationInFlight.has(key)) return translationInFlight.get(key);
             if (Date.now() < translationUnavailableUntil) throw new Error('translation-cooldown');
             const request = (async () => {
-                const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${encodeURIComponent(source)}|${encodeURIComponent(target)}`;
-                const response = await fetch(url);
-                if (!response.ok) throw new Error('translation-http');
-                const translated = core.parseMyMemoryResponse(await response.json());
-                if (!translated) throw new Error('translation-empty');
-                translationMemory.set(key, translated);
-                try { localStorage.setItem(key, translated); } catch (e) {}
-                return translated;
+                await acquireTranslationSlot();
+                try {
+                    if (Date.now() < translationUnavailableUntil) throw new Error('translation-cooldown');
+                    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${encodeURIComponent(source)}|${encodeURIComponent(target)}`;
+                    const response = await fetchWithTimeout(url, 10000);
+                    if (!response.ok) throw new Error('translation-http');
+                    const translated = core.parseMyMemoryResponse(await response.json());
+                    if (!translated) throw new Error('translation-empty');
+                    translationMemory.set(key, translated);
+                    try { localStorage.setItem(key, translated); } catch (e) {}
+                    return translated;
+                } finally {
+                    releaseTranslationSlot();
+                }
             })();
             translationInFlight.set(key, request);
             try { return await request; } finally { translationInFlight.delete(key); }
@@ -1100,6 +1162,9 @@
                     currentLibrarySort = navState.librarySort;
                     currentCommunityTab = navState.communityTab;
                     currentDetailTab = navState.detailTab;
+                    // Pendiente de reabrir tras el primer snapshot; hasta
+                    // entonces persistNavState lo conserva (ver Ronda 5).
+                    pendingNavRestore = core.restoreNavPlan(navState, u.uid);
                     syncNavControls(); persistNavState();
                     const dName = u.displayName || u.email.split('@')[0];
                     $('dash-user-name').innerText = dName; if($('profile-name-input')) $('profile-name-input').value = dName;
@@ -1116,25 +1181,34 @@
                             $('app-container').classList.remove('hidden'); setTimeout(() => $('app-container').classList.remove('opacity-0'), 50);
                             setCommTab(currentCommunityTab, { persist: false });
                             switchView(currentActiveView, { persist: false });
-                            if ((!navState.uid || navState.uid === u.uid) && navState.publicProfileUid) {
-                                openPublicProfile(navState.publicProfileUid);
+                            const restorePlan = pendingNavRestore;
+                            if (restorePlan && restorePlan.publicProfileUid) {
+                                openPublicProfile(restorePlan.publicProfileUid);
                             }
-                            if (navState.detailShowId && (!navState.uid || navState.uid === u.uid)) {
-                                const episodeToRestore = navState.detailEpisodeId;
-                                openShowDetail(navState.detailShowId, { detailTab: navState.detailTab }).then(() => {
-                                    if (episodeToRestore && currentDetailShowId === String(navState.detailShowId)
+                            if (restorePlan && restorePlan.detailShowId) {
+                                const episodeToRestore = restorePlan.detailEpisodeId;
+                                const showToRestore = restorePlan.detailShowId;
+                                openShowDetail(showToRestore, { detailTab: restorePlan.detailTab }).then(() => {
+                                    if (episodeToRestore && currentDetailShowId === String(showToRestore)
                                         && currentDetailEpisodesData.some(ep => String(ep.id) === String(episodeToRestore))) {
                                         openEpisodeModal(String(episodeToRestore));
                                     }
-                                }).catch(() => {});
+                                }).catch(() => {}).finally(() => {
+                                    // Restaurado (o falló): ya manda lo vivo.
+                                    if (pendingNavRestore === restorePlan) pendingNavRestore = null;
+                                    persistNavState();
+                                });
+                            } else {
+                                pendingNavRestore = null;
+                                persistNavState();
                             }
                             maybePromptForLanguage();
                             scheduleLibraryRefresh();
                         } else {
-                            if(currentActiveView === 'dashboard') renderDashboard();
-                            if(currentActiveView === 'library') renderLibrary();
-                            if(currentActiveView === 'profile') renderStats();
-                            if($('view-detail').classList.contains('translate-x-full') === false) renderDetailProgressUI();
+                            // Agrupado: durante la actualización automática
+                            // llega un snapshot por serie actualizada y cada
+                            // uno re-renderizaba todo; eso era el atasco.
+                            queueUiRefresh();
                         }
                     }, () => {
                         $('init-screen').classList.add('hidden');
@@ -1170,6 +1244,7 @@
                     userSettings = { history: [], background: '' }; hasLoadedInitialData = false;
                     settingsLoaded = false; languagePrompted = false; languageChangedThisSession = false;
                     currentPublicProfileUid = null;
+                    pendingNavRestore = null;
                     libraryRefreshUid = null;
                     closeCustomEpisodeModal();
                     $('language-modal')?.classList.add('hidden');
@@ -1276,8 +1351,9 @@
             let e=0, t=0, pendingMins=0, pendingEps=0; // Se añade pendingEps
             const today = new Date();
 
-            // Calcular en paralelo los episodios emitidos pendientes de ver para cada serie
-            const statsPromises = arr.map(async (s) => {
+            // Pendientes por serie con concurrencia limitada: antes se
+            // pedían todas las series a TVMaze a la vez.
+            await core.mapWithConcurrency(arr, 3, async (s) => {
                 if(s.status === 'dropped') return;
                 const apiData = await fetchTVMaze(s.showId);
                 if(!apiData || !apiData._embedded || !apiData._embedded.episodes) return;
@@ -1285,7 +1361,7 @@
                 const map = s.episodesWatched || {};
                 
                 core.mergeEpisodes(apiData._embedded.episodes, s.customEpisodes).forEach(ep => {
-                    const isAired = ep.airdate && new Date(ep.airdate) <= today;
+                    const isAired = core.isAiredEpisode(ep, today);
                     const watchedCount = map[ep.id] || 0;
                     if(isAired && watchedCount === 0) {
                         pendingMins += rt;
@@ -1293,8 +1369,6 @@
                     }
                 });
             });
-
-            await Promise.all(statsPromises);
             if (myToken !== statsRenderToken) return;
 
             arr.forEach(s => { const rt = s.runtime||30; Object.values(s.episodesWatched||{}).forEach(v => { if(v>0) { e+=v; t+=(v*rt); } }); });
@@ -1464,7 +1538,24 @@
         };
 
         // --- Core TVMaze ---
-        async function fetchTVMaze(showId, force = false) { if(!force && tvmazeCache[showId]) return tvmazeCache[showId]; try { const res = await fetch(`https://api.tvmaze.com/shows/${showId}?embed=episodes`); if(!res.ok) return null; const data = await res.json(); tvmazeCache[showId] = data; return data; } catch (err) { return null; } }
+        const tvmazeInFlight = new Map();
+        async function fetchTVMaze(showId, force = false) {
+            if (!force && tvmazeCache[showId]) return tvmazeCache[showId];
+            // Dashboard, estadísticas, detalle y actualización automática
+            // pedían la misma serie a la vez: una sola petición compartida.
+            if (tvmazeInFlight.has(String(showId))) return tvmazeInFlight.get(String(showId));
+            const request = (async () => {
+                try {
+                    const res = await fetchWithTimeout(`https://api.tvmaze.com/shows/${showId}?embed=episodes`, 12000);
+                    if (!res.ok) return null;
+                    const data = await res.json();
+                    tvmazeCache[showId] = data;
+                    return data;
+                } catch (err) { return null; }
+            })();
+            tvmazeInFlight.set(String(showId), request);
+            try { return await request; } finally { tvmazeInFlight.delete(String(showId)); }
+        }
 
         // --- Ronda 4: actualización de datos y episodios manuales ---
         // TVMaze puede tardar en publicar episodios y el total guardado al
@@ -1505,14 +1596,37 @@
             const updates = { ...refresh.updates };
             const migrated = core.migrateWatchedForSuperseded(dbShow.episodesWatched || {}, apiEpisodes, customEpisodes);
             if (migrated.changed) updates.episodesWatched = migrated.episodesWatched;
-            for (const pair of core.findSupersededCustomEpisodes(apiEpisodes, customEpisodes)) {
-                await migrateCustomEpisodeRating(pair);
+            const supersededPairs = core.findSupersededCustomEpisodes(apiEpisodes, customEpisodes);
+            if (supersededPairs.length) {
+                await Promise.all(supersededPairs.map(pair => migrateCustomEpisodeRating(pair)));
             }
+            // Ronda 5: si una serie terminada (o sin comenzar pero con
+            // progreso) tiene episodios nuevos emitidos sin ver, vuelve a
+            // «viendo» en la misma escritura. Las abandonadas no se tocan.
+            const now = new Date();
+            const fresh = core.findNewAiredEpisodes(
+                Array.isArray(opts.previousAiredIds) ? opts.previousAiredIds : null,
+                refresh.mergedEpisodes, now);
+            const statusDecision = core.decideShowStatusAfterRefresh({
+                status: dbShow.status,
+                episodes: refresh.mergedEpisodes,
+                episodesWatched: updates.episodesWatched || dbShow.episodesWatched || {},
+                freshEpisodeIds: Array.isArray(opts.previousAiredIds) ? fresh.map(ep => String(ep.id)) : null,
+                totalIncreased: refresh.mergedEpisodes.length > (Number(dbShow.totalEpisodes) || 0),
+                now
+            });
+            if (statusDecision.changed) updates.status = statusDecision.status;
             if (Object.keys(updates).length > 0) {
                 await updateDoc(doc(db, 'users', user.uid, 'shows', String(dbShow.showId)), updates);
                 Object.assign(dbShow, updates);
             }
-            return { apiData, mergedEpisodes: refresh.mergedEpisodes, changed: Object.keys(updates).length > 0 };
+            return {
+                apiData,
+                mergedEpisodes: refresh.mergedEpisodes,
+                changed: Object.keys(updates).length > 0,
+                freshEpisodes: fresh,
+                statusDecision
+            };
         }
 
         window.refreshLibraryData = async (opts = {}) => {
@@ -1534,23 +1648,32 @@
                 }
                 setRefreshStatus(`Actualizando datos de ${shows.length} serie(s)…`);
                 const newEpisodesByShow = [];
+                const backToWatching = [];
                 let checked = 0;
-                for (const dbShow of shows) {
+                for (let index = 0; index < shows.length; index++) {
+                    const dbShow = shows[index];
                     if (!user || user.uid !== uid) return;
                     const previous = state[String(dbShow.showId)];
-                    const result = await refreshOneShow(dbShow, { force }).catch(() => null);
+                    const result = await refreshOneShow(dbShow, {
+                        force,
+                        previousAiredIds: previous && Array.isArray(previous.airedIds) ? previous.airedIds : null
+                    }).catch(() => null);
                     if (result) {
                         checked++;
-                        const fresh = core.findNewAiredEpisodes(previous ? previous.airedIds : null, result.mergedEpisodes, new Date());
-                        if (fresh.length > 0) newEpisodesByShow.push({ name: dbShow.name, count: fresh.length });
+                        if (result.freshEpisodes.length > 0) newEpisodesByShow.push({ name: dbShow.name, count: result.freshEpisodes.length });
+                        if (result.statusDecision && result.statusDecision.changed) backToWatching.push(dbShow.name);
                         state[String(dbShow.showId)] = {
                             at: Date.now(),
-                            airedIds: result.mergedEpisodes.filter(ep => ep.airdate && new Date(ep.airdate) <= new Date()).map(ep => String(ep.id))
+                            airedIds: result.mergedEpisodes.filter(ep => core.isAiredEpisode(ep)).map(ep => String(ep.id))
                         };
-                        writeRefreshState(state);
+                        // Guardar el estado cada 10 series, no en cada una:
+                        // serializarlo entero en localStorage por serie era
+                        // trabajo síncrono repetido durante la actualización.
+                        if (checked % 10 === 0) writeRefreshState(state);
                     }
-                    await sleep(350); // peticiones espaciadas: no saturar TVMaze
+                    if (index < shows.length - 1) await sleep(350); // peticiones espaciadas: no saturar TVMaze
                 }
+                writeRefreshState(state);
                 if (!user || user.uid !== uid) return;
                 setRefreshStatus(`Datos actualizados el ${new Date().toLocaleString('es-ES')}. La comprobación automática se hace como mucho una vez cada 18 horas por serie.`);
                 if (newEpisodesByShow.length === 1) {
@@ -1562,10 +1685,23 @@
                 } else if (force) {
                     showToast(checked > 0 ? 'Datos actualizados' : 'No se pudo contactar con TVMaze', checked > 0 ? 'success' : 'error');
                 }
-                if (currentActiveView === 'library') renderLibrary();
-                if (currentActiveView === 'dashboard') renderDashboard();
-                if (currentDetailShowId && $('view-detail').classList.contains('translate-x-full') === false) {
+                if (backToWatching.length === 1) {
+                    showToast(`«${backToWatching[0]}» vuelve a estar en «Viendo» por los episodios nuevos`, 'success');
+                } else if (backToWatching.length > 1) {
+                    showToast(`${backToWatching.length} series vuelven a estar en «Viendo» por episodios nuevos`, 'success');
+                }
+                // Un solo re-render agrupado al terminar. Antes, además de
+                // los snapshots por serie, se reabría el detalle entero
+                // (perdiendo scroll y re-traduciendo) aunque la
+                // actualización fuera automática y de otra serie.
+                queueUiRefresh(0);
+                if (opts.onlyShowId && currentDetailShowId === String(opts.onlyShowId)
+                    && $('view-detail').classList.contains('translate-x-full') === false) {
                     openShowDetail(currentDetailShowId, { detailTab: currentDetailTab });
+                } else if (currentDetailShowId && trackedShows[currentDetailShowId]) {
+                    const select = $('detail-status-select');
+                    if (select) select.value = trackedShows[currentDetailShowId].status || 'planned';
+                    renderDetailProgressUI();
                 }
             } finally {
                 libraryRefreshRunning = false;
@@ -1576,7 +1712,17 @@
         function scheduleLibraryRefresh() {
             if (!user || libraryRefreshUid === user.uid) return;
             libraryRefreshUid = user.uid;
-            setTimeout(() => { if (user) refreshLibraryData(); }, 1500);
+            // En segundo plano y cuando el navegador esté libre, para no
+            // competir con el primer pintado tras entrar.
+            const run = () => {
+                if (!user) return;
+                if (document.hidden) { setTimeout(run, 5000); return; }
+                refreshLibraryData();
+            };
+            setTimeout(() => {
+                if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 5000 });
+                else run();
+            }, 2500);
         }
 
         // --- Episodios manuales ---
@@ -1657,18 +1803,29 @@
         };
 
         function checkAutoStatus(sId) {
-            const data = trackedShows[sId]; if(!data) return;
-            const map = data.episodesWatched || {}; const airedEps = currentDetailEpisodesData.filter(ep => ep.airdate && new Date(ep.airdate) <= new Date());
+            const data = trackedShows[sId]; if(!data || data.status === 'dropped') return;
+            let episodes = null;
+            if (String(currentDetailShowId) === String(sId) && currentDetailEpisodesData.length) {
+                episodes = currentDetailEpisodesData;
+            } else if (tvmazeCache[sId]) {
+                episodes = core.mergeEpisodes(tvmazeCache[sId]._embedded?.episodes, data.customEpisodes);
+            }
+            if (!episodes) return;
+            const map = data.episodesWatched || {};
+            const airedEps = episodes.filter(ep => core.isAiredEpisode(ep));
             const watched = airedEps.filter(ep => (map[ep.id]||0)>0).length;
-            if(data.status === 'dropped') return;
             let newStatus = data.status;
-            if(watched === 0) newStatus = 'planned';
-            else if(watched === airedEps.length && airedEps.length > 0) newStatus = 'completed';
+            if (watched === 0) newStatus = 'planned';
+            else if (watched === airedEps.length && airedEps.length > 0) newStatus = 'completed';
             else newStatus = 'watching';
-
-            if(newStatus !== data.status) {
-                data.status = newStatus; updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { status: newStatus }).catch(()=>{});
-                if(newStatus==='completed') showToast("¡Serie Completada!", "success");
+            if (newStatus !== data.status) {
+                data.status = newStatus;
+                updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { status: newStatus }).catch(()=>{});
+                if (newStatus === 'completed') showToast("¡Serie Completada!", "success");
+                if (String(currentDetailShowId) === String(sId)) {
+                    const select = $('detail-status-select');
+                    if (select) select.value = newStatus;
+                }
             }
         }
 
@@ -1732,7 +1889,23 @@
             renderUpcomingGroups();
         };
 
+        let dashboardRenderRunning = false;
+        let dashboardRenderQueued = false;
         async function renderDashboard() {
+            if(!user || currentActiveView !== 'dashboard') return;
+            if (dashboardRenderRunning) { dashboardRenderQueued = true; return; }
+            dashboardRenderRunning = true;
+            try {
+                await renderDashboardNow();
+            } finally {
+                dashboardRenderRunning = false;
+                if (dashboardRenderQueued) {
+                    dashboardRenderQueued = false;
+                    queueUiRefresh(50);
+                }
+            }
+        }
+        async function renderDashboardNow() {
             if(!user || currentActiveView !== 'dashboard') return;
             const myToken = ++dashboardRenderToken;
             const allShows = Object.values(trackedShows);
@@ -1748,8 +1921,10 @@
                 return;
             }
 
-            $('dash-loading').classList.remove('hidden'); $('dash-content').classList.add('hidden');
-            $('dash-continue-grid').innerHTML = ''; $('dash-upcoming-list').innerHTML = '';
+            const hasVisibleContent = $('dash-continue-grid').children.length > 0 || $('dash-upcoming-list').children.length > 0;
+            if (!hasVisibleContent) {
+                $('dash-loading').classList.remove('hidden'); $('dash-content').classList.add('hidden');
+            }
 
             let hasCont = false; const continueCards = []; dashboardQuickMarks = {};
             const upcomingEntries = [];
@@ -1822,7 +1997,7 @@
 
             updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { [`episodesWatched.${epId}`]: cur + 1 }).catch(()=>showToast('No se pudo guardar el episodio', 'error'));
             logHistory(sId, sName, epId, epName, s, e, epImg);
-            renderDashboard(); 
+            queueUiRefresh(150);
         };
 
         window.setLibraryFilter = (s, opts = {}) => {
@@ -1836,7 +2011,8 @@
                 currentLibraryQuery = ''; syncNavControls(); persistNavState(); renderLibrary();
             } else switchView('search');
         };
-        $('library-search').addEventListener('input', (e) => { currentLibraryQuery = e.target.value; persistNavState(); renderLibrary(); });
+        const debouncedLibrarySearch = core.debounce(() => { persistNavState(); renderLibrary(); }, 180);
+        $('library-search').addEventListener('input', (e) => { currentLibraryQuery = e.target.value; debouncedLibrarySearch(); });
         $('library-sort').addEventListener('change', (e) => { currentLibrarySort = e.target.value; persistNavState(); renderLibrary(); });
         function renderLibrary() {
             document.querySelectorAll('#library-tabs .tab-btn').forEach(b => {
@@ -1982,7 +2158,7 @@
         function renderSearchResults(showsData) {
             $('search-results').innerHTML = showsData.map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(show.id) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(show.image?.medium)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${esc(show.rating?.average ?? '-')}</span></div></div><div class="p-3 bg-dark-800/80"><h3 translate="no" class="font-bold text-sm line-clamp-1">${esc(show.name)}</h3><span class="text-[9px] font-bold text-gray-400 uppercase">${esc(show.status || '')}</span></div></div>`).join('');
         }
-        renderGenreChips(); $('search-input').addEventListener('input', performSearch); $('filter-status').addEventListener('change', performSearch); $('filter-type').addEventListener('change', performSearch); $('search-clear').addEventListener('click', () => { $('search-input').value = ''; performSearch(); });
+        renderGenreChips(); $('search-input').addEventListener('input', core.debounce(performSearch, 250)); $('filter-status').addEventListener('change', performSearch); $('filter-type').addEventListener('change', performSearch); $('search-clear').addEventListener('click', () => { $('search-input').value = ''; performSearch(); });
 
         // --- Detail View & Smart Progress ---
         window.switchDetailTab = (tab, opts = {}) => {
@@ -2016,6 +2192,7 @@
             else { $('view-detail').classList.remove('translate-x-full'); $('detail-content').classList.add('hidden'); $('detail-loading').classList.remove('hidden'); $('detail-actions').innerHTML = ''; }
 
             currentDetailShowId = numericId.toString();
+            if (pendingNavRestore && pendingNavRestore.detailShowId !== numericId) pendingNavRestore = null;
             switchDetailTab(opts.detailTab || 'eps', { persist: false });
             persistNavState();
 
@@ -2028,8 +2205,29 @@
                 currentDetailEpisodesData = core.mergeEpisodes(apiData._embedded.episodes, trackedForDetail?.customEpisodes);
                 let gCount = 1; currentDetailEpisodesData.forEach(ep => { if (ep.season > 0 && ep.number !== null && ep.airdate) ep.globalNumber = gCount++; });
                 if (trackedForDetail) {
-                    // Al abrir la ficha también se corrige el total guardado.
-                    refreshOneShow(trackedForDetail).catch(() => {});
+                    // Al abrir la ficha se corrige el total guardado y el
+                    // estado si hay episodios nuevos, pero solo si algo
+                    // cambia: antes se lanzaba la actualización en cada
+                    // apertura, con su escritura y su re-render.
+                    const preview = core.computeShowRefresh(trackedForDetail, apiData, trackedForDetail.customEpisodes);
+                    const previewDecision = core.decideShowStatusAfterRefresh({
+                        status: trackedForDetail.status,
+                        episodes: preview.mergedEpisodes,
+                        episodesWatched: trackedForDetail.episodesWatched || {},
+                        freshEpisodeIds: null,
+                        totalIncreased: preview.mergedEpisodes.length > (Number(trackedForDetail.totalEpisodes) || 0)
+                    });
+                    if (Object.keys(preview.updates).length > 0 || previewDecision.changed) {
+                        refreshOneShow(trackedForDetail).then(result => {
+                            if (result && result.statusDecision && result.statusDecision.changed
+                                && String(currentDetailShowId) === String(trackedForDetail.showId)) {
+                                const select = $('detail-status-select');
+                                if (select) select.value = trackedForDetail.status || 'planned';
+                                showToast(`«${trackedForDetail.name}» vuelve a estar en «Viendo» por los episodios nuevos`, 'success');
+                                queueUiRefresh(300);
+                            }
+                        }).catch(() => {});
+                    }
                     const superseded = core.findSupersededCustomEpisodes(apiData._embedded.episodes, trackedForDetail.customEpisodes);
                     const note = $('detail-custom-note');
                     if (note) {
@@ -2092,12 +2290,12 @@
 
                     const head = document.createElement('div'); head.className = "bg-dark-700/50 p-4 flex items-center justify-between cursor-pointer group"; head.id = `sh-${sNum}`;
                     head.innerHTML = `
-                        <div class="flex items-center gap-3"><i class="ph-bold ph-caret-down text-gray-400 transition-transform group-hover:text-white"></i><h4 class="font-bold">Temporada ${sNum}</h4><span class="text-xs text-gray-400">(${seasonWatched}/${seasonAired.length} vistos)</span></div>
+                        <div class="flex items-center gap-3"><i class="ph-bold ph-caret-down text-gray-400 transition-transform group-hover:text-white"></i><h4 class="font-bold">Temporada ${sNum}</h4><span class="text-xs text-gray-400 season-watched-count" data-season="${sNum}">(${seasonWatched}/${seasonAired.length} vistos)</span></div>
                         ${isTracked ? `<button onclick="event.stopPropagation(); toggleSeason(${apiData.id}, ${sNum}, ${isSeasonComplete})" class="w-8 h-8 rounded-full border-2 ${isSeasonComplete?'border-red-500 bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white':'border-accent-emerald bg-emerald-500/20 text-emerald-400 hover:bg-accent-emerald hover:text-white'} flex items-center justify-center transition-all group-btn"><i class="ph-bold ${isSeasonComplete?'ph-x':'ph-check'}"></i></button>` : ''}
                     `;
 
                     const list = document.createElement('div'); list.className = "grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4 p-4 hidden";
-                    head.onclick = (e) => { if(e.target.closest('button')) return; list.classList.toggle('hidden'); const icon = head.querySelector('.ph-caret-down'); if(icon) icon.classList.toggle('rotate-180'); };
+                    head.onclick = (e) => { if(e.target.closest('button')) return; list.classList.toggle('hidden'); const icon = head.querySelector('.ph-caret-down'); if(icon) icon.classList.toggle('rotate-180'); if (!list.classList.contains('hidden') && !list.dataset.btHydrated) { list.dataset.btHydrated = '1'; hydrateEpisodeTitles(list); } };
 
                     eps.forEach(ep => {
                         const epId = ep.id.toString(), isAired = ep.airdate && new Date(ep.airdate) <= today;
@@ -2107,10 +2305,10 @@
                         row.onclick = () => { if(isAired) openEpisodeModal(epId); }
 
                         row.innerHTML = `
-                            <div class="relative aspect-video bg-dark-900 border-b border-white/5"><img src="${safeImg(ep.image?.medium || apiData.image?.medium, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" loading="lazy" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent opacity-50 group-hover:opacity-20 transition-opacity"></div><div class="absolute top-2 left-2 bg-accent-purple/90 text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg backdrop-blur">T${String(ep.season).padStart(2,'0')}E${String(ep.number).padStart(2,'0')} <span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">• #${ep.globalNumber||'?'}</span>${ep.isCustom?'<span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">Manual</span>':''}</div>${count>0?`<div class="absolute top-2 right-2 bg-accent-emerald text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-lg">${count}x</div>`:''}</div>
+                            <div class="relative aspect-video bg-dark-900 border-b border-white/5"><img src="${safeImg(ep.image?.medium || apiData.image?.medium, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" loading="lazy" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent opacity-50 group-hover:opacity-20 transition-opacity"></div><div class="absolute top-2 left-2 bg-accent-purple/90 text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg backdrop-blur">T${String(ep.season).padStart(2,'0')}E${String(ep.number).padStart(2,'0')} <span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">• #${ep.globalNumber||'?'}</span>${ep.isCustom?'<span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">Manual</span>':''}</div><div class="ep-count-badge absolute top-2 right-2 bg-accent-emerald text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-lg ${count>0?'':'hidden'}">${count}x</div></div>
                             <div class="p-3 flex-1 flex flex-col pointer-events-none"><h4 class="${ep.isCustom ? '' : 'bt-episode-title '}font-bold text-xs line-clamp-2 mb-1 group-hover:text-accent-emerald transition-colors">${esc(ep.name)}</h4><p class="text-[9px] text-gray-400 font-bold uppercase mb-2">${ep.airdate ? new Date(ep.airdate).toLocaleDateString('es-ES') : 'Por anunciar'}</p></div>
                             <div class="mt-auto flex items-center justify-between border-t border-white/10 p-2 bg-dark-900/80" onclick="event.stopPropagation()">
-                                ${isTracked && isAired ? `<div class="flex items-center gap-1"><button onclick="updateEp('${apiData.id}', '${epId}', -1)" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs font-bold text-gray-300">-</button><span class="text-xs font-bold w-5 text-center">${count}</span><button onclick="updateEp('${apiData.id}', '${epId}', 1)" class="w-7 h-7 rounded-lg bg-accent-purple/20 hover:bg-accent-purple text-purple-300 hover:text-white flex items-center justify-center text-xs font-bold transition-colors">+</button></div>` : '<span class="text-[10px] text-gray-500 font-bold">No emitido</span>'}
+                                ${isTracked && isAired ? `<div class="flex items-center gap-1"><button onclick="updateEp('${apiData.id}', '${epId}', -1)" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs font-bold text-gray-300">-</button><span class="ep-count-value text-xs font-bold w-5 text-center">${count}</span><button onclick="updateEp('${apiData.id}', '${epId}', 1)" class="w-7 h-7 rounded-lg bg-accent-purple/20 hover:bg-accent-purple text-purple-300 hover:text-white flex items-center justify-center text-xs font-bold transition-colors">+</button></div>` : '<span class="text-[10px] text-gray-500 font-bold">No emitido</span>'}
                                 ${isTracked && ep.isCustom ? `<button type="button" aria-label="Editar episodio manual" onclick="openCustomEpisodeModal('${epId}')" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs text-gray-300"><i class="ph-bold ph-pencil-simple"></i></button>` : ''}
                             </div>`;
                         list.appendChild(row);
@@ -2118,17 +2316,22 @@
                     block.appendChild(head); block.appendChild(list); sCont.appendChild(block);
                 });
 
-                hydrateEpisodeTitles(sCont); renderDetailProgressUI(); setupShowCommunity(apiData.id);
+                // Los títulos se traducen al abrir cada temporada, no todos
+                // de golpe: en series largas eran decenas de peticiones
+                // para listas que ni se estaban viendo.
+                renderDetailProgressUI(); setupShowCommunity(apiData.id);
             } catch(e) { showToast("Error al cargar la serie", "error"); closeDetailView(); }
         };
 
         window.closeDetailView = () => {
             detailLoadToken++; showCommunityToken++;
+            pendingNavRestore = null;
             $('view-detail').classList.add('translate-x-full');
             currentDetailShowId = null; currentDetailApiData = null; currentModalEpId = null;
             $('ep-modal').classList.add('translate-y-full');
             if(unsubscribeShowComm) unsubscribeShowComm();
             unsubscribeShowComm = null;
+            communitySubscribedShowId = null;
             persistNavState();
         };
         function renderDetailProgressUI() {
@@ -2141,6 +2344,45 @@
             if($('detail-total-count')) $('detail-total-count').innerText = tot;
             if($('detail-progress-percent')) $('detail-progress-percent').innerText = pct + '%';
             if($('detail-progress-circle')) $('detail-progress-circle').style.strokeDashoffset = 282.7 - (282.7 * pct) / 100;
+        }
+
+        // Actualiza la ficha en el sitio tras marcar episodios, sin
+        // recargarla entera (antes cada +/− reconstruía todas las
+        // temporadas, re-traducía títulos y re-suscribía comentarios).
+        function refreshDetailAfterMarking(sId) {
+            if (String(currentDetailShowId) !== String(sId) || !trackedShows[sId]) return;
+            const data = trackedShows[sId];
+            const map = data.episodesWatched || {};
+            currentDetailEpisodesData.forEach(ep => {
+                const row = document.getElementById(`ep-row-${ep.id}`);
+                if (!row) return;
+                const count = map[ep.id] || 0;
+                const value = row.querySelector('.ep-count-value');
+                if (value) value.textContent = count;
+                const badge = row.querySelector('.ep-count-badge');
+                if (badge) { badge.textContent = `${count}x`; badge.classList.toggle('hidden', count === 0); }
+                row.classList.toggle('ring-1', count > 0);
+                row.classList.toggle('ring-accent-emerald', count > 0);
+            });
+            document.querySelectorAll('.season-watched-count').forEach(el => {
+                const season = Number(el.dataset.season);
+                const seasonAired = currentDetailEpisodesData.filter(ep => Number(ep.season) === season && core.isAiredEpisode(ep));
+                const seasonWatched = seasonAired.filter(ep => (map[ep.id] || 0) > 0).length;
+                el.textContent = `(${seasonWatched}/${seasonAired.length} vistos)`;
+            });
+            const airedAll = currentDetailEpisodesData.filter(ep => core.isAiredEpisode(ep));
+            const watchedAll = airedAll.filter(ep => (map[ep.id] || 0) > 0).length;
+            const isAllComplete = airedAll.length > 0 && watchedAll === airedAll.length;
+            const mass = $('detail-mass-actions');
+            if (mass) {
+                mass.innerHTML = `
+                    <button onclick="toggleAllSeries(${sId}, ${isAllComplete})" class="px-4 py-2 rounded-xl border-2 ${isAllComplete?'border-red-500 text-red-500 hover:bg-red-500 hover:text-white':'border-accent-emerald text-accent-emerald hover:bg-accent-emerald hover:text-white'} bg-transparent text-xs font-bold transition-all transform hover:scale-105 active:scale-95 flex items-center gap-1.5"><i class="ph-bold ${isAllComplete?'ph-x':'ph-check-square'}"></i> ${isAllComplete?'Desmarcar Serie':'Marcar Serie'}</button>
+                    <button onclick="rewatchAllSeries(${sId})" class="px-4 py-2 rounded-xl border-2 border-accent-purple text-accent-purple bg-transparent hover:bg-accent-purple hover:text-white text-xs font-bold transition-all transform hover:scale-105 active:scale-95 flex items-center gap-1.5"><i class="ph-bold ph-arrow-clockwise"></i> Re-ver (+1)</button>
+                `;
+            }
+            const select = $('detail-status-select');
+            if (select) select.value = data.status || 'planned';
+            renderDetailProgressUI();
         }
 
         window.addShow = async (id) => {
@@ -2218,11 +2460,11 @@
                             unviewed.forEach(ue => { sData.episodesWatched[ue.id] = 1; });
                             sData.episodesWatched[epId] = next;
                             await updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { episodesWatched: sData.episodesWatched });
-                            checkAutoStatus(sId); openShowDetail(sId); renderDashboard(); logHistory(sId, sData.name, epId, targetEp.name, targetEp.season, targetEp.number, targetEp.image?.medium);
+                            checkAutoStatus(sId); refreshDetailAfterMarking(sId); queueUiRefresh(300); logHistory(sId, sData.name, epId, targetEp.name, targetEp.season, targetEp.number, targetEp.image?.medium);
                         }, () => {
                             sData.episodesWatched[epId] = next;
                             updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { [`episodesWatched.${epId}`]: next });
-                            checkAutoStatus(sId); openShowDetail(sId); renderDashboard(); logHistory(sId, sData.name, epId, targetEp.name, targetEp.season, targetEp.number, targetEp.image?.medium);
+                            checkAutoStatus(sId); refreshDetailAfterMarking(sId); queueUiRefresh(300); logHistory(sId, sData.name, epId, targetEp.name, targetEp.season, targetEp.number, targetEp.image?.medium);
                         });
                         return;
                     }
@@ -2237,7 +2479,7 @@
                 const targetEp = currentDetailEpisodesData.find(e => e.id.toString() === epId);
                 if(targetEp) logHistory(sId, sData.name, epId, targetEp.name, targetEp.season, targetEp.number, targetEp.image?.medium);
             }
-            openShowDetail(sId); renderDashboard(); 
+            refreshDetailAfterMarking(sId); queueUiRefresh(300); 
         };
 
         window.toggleSeason = async (sId, sNum, isComplete) => {
@@ -2248,7 +2490,7 @@
                 eps.forEach(ep => { sData.episodesWatched[ep.id] = isComplete ? 0 : 1; });
                 if(isComplete && sData.status === 'completed') sData.status = 'watching';
                 await updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { episodesWatched: sData.episodesWatched, status: sData.status });
-                checkAutoStatus(sId); openShowDetail(sId); renderDashboard(); showToast(isComplete ? "Temporada desmarcada" : "Temporada completada", "success");
+                checkAutoStatus(sId); refreshDetailAfterMarking(sId); queueUiRefresh(300); showToast(isComplete ? "Temporada desmarcada" : "Temporada completada", "success");
             });
         };
 
@@ -2260,7 +2502,7 @@
                 eps.forEach(ep => { sData.episodesWatched[ep.id] = isComplete ? 0 : 1; });
                 if(isComplete && sData.status === 'completed') sData.status = 'watching';
                 await updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { episodesWatched: sData.episodesWatched, status: sData.status });
-                checkAutoStatus(sId); openShowDetail(sId); renderDashboard(); showToast(isComplete ? "Serie desmarcada" : "¡Serie completada!", "success");
+                checkAutoStatus(sId); refreshDetailAfterMarking(sId); queueUiRefresh(300); showToast(isComplete ? "Serie desmarcada" : "¡Serie completada!", "success");
             });
         };
 
@@ -2271,12 +2513,14 @@
                 const today = new Date(); const eps = currentDetailEpisodesData.filter(ep => ep.airdate && new Date(ep.airdate) <= today);
                 eps.forEach(ep => { sData.episodesWatched[ep.id] = (sData.episodesWatched[ep.id] || 0) + 1; });
                 await updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { episodesWatched: sData.episodesWatched });
-                openShowDetail(sId); renderDashboard(); showToast("¡Se ha sumado +1 visionado a toda la serie!", "success");
+                refreshDetailAfterMarking(sId); queueUiRefresh(300); showToast("¡Se ha sumado +1 visionado a toda la serie!", "success");
             });
         };
 
         // --- Community / Show Comments & Heatmap ---
         function setupShowCommunity(showId) {
+            if (unsubscribeShowComm && String(communitySubscribedShowId) === String(showId)) return;
+            communitySubscribedShowId = showId;
             const myToken = ++showCommunityToken;
             const list = $('show-comments-list'); list.innerHTML = `<div class="spinner mx-auto my-10 border-t-accent-purple"></div>`;
             if(unsubscribeShowComm) unsubscribeShowComm();
@@ -2492,7 +2736,9 @@
             episodeLoadToken++;
             $('ep-modal').classList.add('translate-y-full');
             if(unsubscribeCurrentEpComm) unsubscribeCurrentEpComm();
-            unsubscribeCurrentEpComm = null; currentModalEpId = null; persistNavState();
+            unsubscribeCurrentEpComm = null; currentModalEpId = null;
+            if (pendingNavRestore) pendingNavRestore.detailEpisodeId = null;
+            persistNavState();
         };
         window.postEpisodeComment = async () => {
             if(!user || !currentModalEpId || core.isManualEpisodeId(String(currentModalEpId))) return; const input = $('ep-modal-comment-input'); const txt = input.value.trim(); if(!txt) return;
@@ -2622,7 +2868,7 @@
             } catch(e) { $('pub-profile-loading').classList.add('hidden'); }
         };
 
-        window.closePublicProfile = () => { publicProfileToken++; currentPublicProfileUid = null; $('view-public-profile').classList.add('translate-x-full'); persistNavState(); };
+        window.closePublicProfile = () => { publicProfileToken++; currentPublicProfileUid = null; if (pendingNavRestore) pendingNavRestore.publicProfileUid = null; $('view-public-profile').classList.add('translate-x-full'); persistNavState(); };
 
         init();
     </script>

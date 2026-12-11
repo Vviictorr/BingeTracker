@@ -8,7 +8,7 @@
 (function (global) {
     'use strict';
 
-    var APP_VERSION = 'v4 · 11 dic 2026';
+    var APP_VERSION = 'v5 · 11 dic 2026';
     var NAV_VIEWS = ['dashboard', 'library', 'search', 'community', 'profile'];
     var LIBRARY_FILTERS = ['all', 'watching', 'planned', 'completed', 'dropped'];
     var LIBRARY_SORTS = ['name', 'progress', 'rating', 'episodes'];
@@ -84,6 +84,80 @@
     function parseNavState(json) {
         if (!json) return null;
         try { return normalizeNavState(JSON.parse(json)); } catch (e) { return null; }
+    }
+
+    // Ronda 5: plan de restauración al recargar. Solo se reabre lo guardado
+    // si era de este usuario (o no tenía dueño, compatibilidad antigua).
+    function restoreNavPlan(rawState, uid) {
+        var state = normalizeNavState(rawState);
+        var mine = !state.uid || (uid && state.uid === uid);
+        return {
+            view: state.view,
+            detailShowId: mine ? state.detailShowId : null,
+            detailTab: state.detailTab,
+            detailEpisodeId: mine && state.detailShowId ? state.detailEpisodeId : null,
+            publicProfileUid: mine ? state.publicProfileUid : null
+        };
+    }
+
+    // Al arrancar, el detalle guardado aún no está abierto (current* es
+    // null): persistir en ese momento NO debe borrarlo. Esta función mezcla
+    // lo vivo con lo pendiente de restaurar; lo vivo manda si existe.
+    function navOverlayForPersist(live, pending) {
+        var current = live && typeof live === 'object' ? live : {};
+        var waiting = pending && typeof pending === 'object' ? pending : {};
+        return {
+            detailShowId: current.detailShowId != null ? current.detailShowId
+                : (waiting.detailShowId != null ? waiting.detailShowId : null),
+            detailEpisodeId: current.detailEpisodeId != null ? current.detailEpisodeId
+                : (waiting.detailShowId != null && waiting.detailEpisodeId != null ? waiting.detailEpisodeId : null),
+            publicProfileUid: current.publicProfileUid != null ? current.publicProfileUid
+                : (waiting.publicProfileUid != null ? waiting.publicProfileUid : null)
+        };
+    }
+
+    // Agrupa llamadas seguidas en una sola ejecución (debounce) y permite
+    // cancelarla. Para buscadores y re-renders que llegan en ráfaga.
+    function debounce(fn, waitMs) {
+        var timer = null;
+        var lastArgs = null;
+        var lastThis = null;
+        function debounced() {
+            lastArgs = arguments;
+            lastThis = this;
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(function () {
+                timer = null;
+                fn.apply(lastThis, lastArgs);
+            }, Math.max(0, finiteNumber(waitMs, 200)));
+        }
+        debounced.cancel = function () {
+            if (timer) clearTimeout(timer);
+            timer = null;
+        };
+        debounced.pending = function () { return timer !== null; };
+        return debounced;
+    }
+
+    // Como debounce pero sin posponer indefinidamente: la primera llamada
+    // programa la ejecución y las siguientes, hasta que se ejecute, se
+    // agrupan en esa misma. Para snapshots de Firestore en ráfaga.
+    function coalesce(fn, waitMs) {
+        var timer = null;
+        function scheduled() {
+            if (timer) return false;
+            timer = setTimeout(function () {
+                timer = null;
+                fn();
+            }, Math.max(0, finiteNumber(waitMs, 200)));
+            return true;
+        }
+        scheduled.cancel = function () {
+            if (timer) clearTimeout(timer);
+            timer = null;
+        };
+        scheduled.pending = function () { return timer !== null; };
+        return scheduled;
     }
 
 
@@ -349,6 +423,57 @@
         var runtime = Math.min(1000, Math.max(1, finiteNumber(apiData.averageRuntime || apiData.runtime, 0)));
         if (runtime > 1 && finiteNumber(stored.runtime, 0) !== runtime) updates.runtime = runtime;
         return { updates: updates, totalEpisodes: merged.length, mergedEpisodes: merged };
+    }
+
+    // Ronda 5: una serie «terminada» a la que le salen episodios nuevos
+    // emitidos sin ver vuelve a «viendo». Regla, para no pisar decisiones
+    // manuales sin motivo:
+    // - «dropped» (abandonada) nunca se resucita.
+    // - «completed» pasa a «watching» solo si hay episodios emitidos sin
+    //   ver Y hay motivo nuevo: alguno de esos episodios es nuevo desde la
+    //   última comprobación (freshEpisodeIds) o, si aún no había base de
+    //   comparación (freshEpisodeIds null), el total de episodios creció.
+    //   Si ya los vio todos, se queda terminada.
+    // - «planned» con progreso (algún episodio visto) y emitidos sin ver
+    //   pasa a «watching» con el mismo motivo; sin progreso se queda.
+    // - El resto no cambia.
+    function decideShowStatusAfterRefresh(input) {
+        var data = input && typeof input === 'object' ? input : {};
+        var status = SHOW_STATUSES.indexOf(data.status) >= 0 ? data.status : 'planned';
+        var episodes = Array.isArray(data.episodes) ? data.episodes : [];
+        var watchedMap = data.episodesWatched && typeof data.episodesWatched === 'object' ? data.episodesWatched : {};
+        var now = data.now instanceof Date ? data.now : new Date(data.now == null ? Date.now() : data.now);
+        var aired = episodes.filter(function (ep) { return ep && isAiredEpisode(ep, now); });
+        var unwatchedAired = aired.filter(function (ep) { return !(Number(watchedMap[String(ep.id)]) > 0); });
+        var watchedAired = aired.length - unwatchedAired.length;
+        var freshIds = Array.isArray(data.freshEpisodeIds) ? data.freshEpisodeIds : null;
+        var freshSet = {};
+        if (freshIds) freshIds.forEach(function (id) { freshSet[String(id)] = true; });
+        var freshUnwatched = freshIds
+            ? unwatchedAired.filter(function (ep) { return !!freshSet[String(ep.id)]; }).length
+            : 0;
+        var hasNewReason = freshIds ? freshUnwatched > 0 : data.totalIncreased === true;
+        var result = {
+            status: status,
+            changed: false,
+            reason: 'sin-cambio',
+            airedCount: aired.length,
+            watchedAiredCount: watchedAired,
+            unwatchedAiredCount: unwatchedAired.length,
+            freshUnwatchedCount: freshUnwatched
+        };
+        if (status === 'dropped') { result.reason = 'abandonada-no-se-toca'; return result; }
+        if (!unwatchedAired.length || !hasNewReason) return result;
+        if (status === 'completed') {
+            result.status = 'watching';
+            result.changed = true;
+            result.reason = 'episodios-nuevos-tras-terminada';
+        } else if (status === 'planned' && watchedAired > 0) {
+            result.status = 'watching';
+            result.changed = true;
+            result.reason = 'episodios-nuevos-con-progreso';
+        }
+        return result;
     }
 
     // --- Ronda 4 (ampliación): próximos estrenos bien fechados ---
@@ -764,6 +889,10 @@
         safeUrl: safeUrl,
         normalizeNavState: normalizeNavState,
         parseNavState: parseNavState,
+        restoreNavPlan: restoreNavPlan,
+        navOverlayForPersist: navOverlayForPersist,
+        debounce: debounce,
+        coalesce: coalesce,
         showProgress: showProgress,
         filterAndSortShows: filterAndSortShows,
         sanitizeShow: sanitizeShow,
@@ -777,6 +906,7 @@
         findNewAiredEpisodes: findNewAiredEpisodes,
         shouldRefreshShow: shouldRefreshShow,
         computeShowRefresh: computeShowRefresh,
+        decideShowStatusAfterRefresh: decideShowStatusAfterRefresh,
         REFRESH_INTERVAL_MS: REFRESH_INTERVAL_MS,
         episodeAirInfo: episodeAirInfo,
         episodeDayDiff: episodeDayDiff,

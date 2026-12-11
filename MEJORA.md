@@ -265,3 +265,63 @@ Antes la sección solo enseñaba el primer episodio futuro de cada serie (máxim
 ### Pendiente de decisión de Víctor
 
 1. ¿Subir `mejora-v4` a GitHub como rama de prueba, o fusionarla en `main` para que le llegue a Pages y a la app instalada?
+
+---
+
+## Ronda 5 — que no se quede pillada, terminadas que vuelven a «viendo» y recarga dentro de la serie
+
+Trabajo local en la rama `mejora-v5`, creada desde `origin/main` (Ronda 4 ya fusionada, PR #4). Sin push a GitHub, sin fusionar y sin tocar `main`.
+
+### Lo que reportó Víctor tras probar la v4
+
+1. «Se queda un poco pillada de vez en cuando».
+2. «Cuando la serie no esté terminada porque han salido nuevos episodios, que vuelva a salir con las series que se están viendo».
+3. «Cuando estoy metido en una serie y recargo la página, que me siga estando dentro de la página de la serie y no me haya sacado a la librería».
+
+### 3. Recarga dentro de la serie: causa raíz encontrada
+
+La restauración existía desde las Rondas 1–2, pero se borraba a sí misma al arrancar: al iniciar sesión se llamaba a `persistNavState()` antes de reabrir el detalle, y como `currentDetailShowId` aún era `null`, el estado guardado se sobrescribía con `detailShowId: null`. Cuando llegaba el primer snapshot de la biblioteca ya no había serie que reabrir y se quedaba en la vista de debajo.
+
+- Nuevo `pendingNavRestore`: el plan de reapertura (serie, pestaña, episodio y perfil público, solo si era de este usuario) se conserva hasta restaurarlo, y `persistNavState()` lo mezcla con lo vivo sin borrarlo (`navOverlayForPersist` en `app-core.js`). Al cerrar detalle/episodio/perfil se limpia lo pendiente para que no resucite.
+- El script temprano ya enseña la capa del detalle con su «cargando» si había una serie abierta, sin pasar por la biblioteca.
+- La vista de debajo (biblioteca/dashboard/buscador/comunidad/perfil, con filtro, búsqueda y orden) queda como estaba al cerrar el detalle.
+
+### 2. Terminadas que vuelven a «viendo»
+
+- En la actualización de datos (automática, botón «Actualizar datos» y al abrir la ficha si algo cambia), si una serie **terminada** tiene episodios nuevos emitidos sin ver, pasa a **«viendo»** en la misma escritura de Firestore y sale con las que se están viendo en biblioteca y dashboard sin recargar. Aviso discreto: ««Serie» vuelve a estar en «Viendo» por los episodios nuevos».
+- Regla para no pisar decisiones manuales sin motivo (`decideShowStatusAfterRefresh` en `app-core.js`): las **abandonadas nunca se resucitan**; una terminada solo vuelve si alguno de los episodios sin ver es nuevo desde la última comprobación (o, en la primera comprobación sin base, si el total de episodios creció); si ya vio los nuevos, se queda terminada; una «sin comenzar» con progreso y episodios nuevos sin ver también pasa a «viendo», y sin progreso se queda como está.
+- De paso, `checkAutoStatus` ya usa los episodios de la serie correcta (antes siempre los del detalle abierto, aunque se llamara para otra) y respeta `airstamp`.
+
+### 1. Atascos: causas y correcciones
+
+- **Re-render completo por cada escritura:** durante la actualización automática, cada serie actualizada disparaba un snapshot de Firestore y cada snapshot re-renderizaba dashboard/biblioteca/estadísticas enteros, con su traducción de títulos. Ahora los re-renders se agrupan en uno solo (`queueUiRefresh`, con más espera mientras dura la actualización) y al terminar se pinta una vez.
+- **Reapertura del detalle al terminar la actualización automática:** se reconstruía la ficha entera (perdiendo el scroll) aunque la actualización fuera de otra serie. Ya solo se reabre si el usuario pulsó «Actualizar datos» en esa ficha; si no, se actualizan estado y progreso en el sitio.
+- **Marcar episodios recargaba la ficha entera:** cada +/− reconstruía todas las temporadas, re-traducía títulos y re-suscribía los comentarios. Ahora se actualizan en el sitio contador, insignia, cabeceras de temporada, progreso y botones en masa (`refreshDetailAfterMarking`).
+- **Traducción sin límite:** cada título de episodio lanzaba su petición a MyMemory en paralelo (decenas en una ficha larga, incluso de temporadas cerradas). Ahora máximo 3 peticiones a la vez, con timeout de 10 s, y los títulos de una temporada se traducen al abrirla, no todos de golpe.
+- **TVMaze duplicado y sin timeout:** dashboard, estadísticas, detalle y actualización pedían la misma serie a la vez y una red lenta dejaba la app esperando. Ahora las peticiones simultáneas de una serie se comparten y tienen timeout de 12 s. Estadísticas también pasa a concurrencia limitada a 3 (antes todas a la vez).
+- **Dashboard que parpadeaba a «cargando»** en cada repintado y renders simultáneos compitiendo: se conserva lo visible hasta que lo nuevo está listo y los repintados pedidos mientras uno corre se agrupan en uno solo al final.
+- **Trabajo repetido menor:** el estado de comprobación se guarda en `localStorage` cada 10 series y al final (antes entero por serie); la actualización automática arranca en segundo plano cuando el navegador está libre (`requestIdleCallback`) y no en primer plano; al abrir una ficha solo se actualiza si algo cambia de verdad; la comunidad de la ficha no se re-suscribe si ya es la misma serie; buscadores de biblioteca y general con debounce; fuera el `backdrop-filter: blur` de cada tarjeta (caro en móvil con listas largas; el aspecto apenas cambia).
+
+### Versión y datos
+
+- Caché del service worker subida a `bingetracker-v5` y marca visible en Perfil: «BingeTracker v5 · 11 dic 2026».
+- `firebaseConfig` idéntica a `main` (comprobado por hash, sin reproducirla). Sin colecciones, rutas ni campos nuevos: el cambio de estado escribe el campo `status` ya existente. Copia de seguridad sin cambios y compatible. Ninguna función quitada.
+
+### Archivos
+
+- `index.html` (restauración pendiente que no se borra, re-renders agrupados, detalle actualizado en el sitio, traducción con límite y por temporada abierta, TVMaze compartido con timeout, actualización en segundo plano sin reabrir la ficha, buscadores con debounce, marca v5).
+- `app-core.js` (lógica pura: `restoreNavPlan`, `navOverlayForPersist`, `decideShowStatusAfterRefresh`, `debounce`, `coalesce`; `APP_VERSION` v5).
+- `sw.js` (caché `bingetracker-v5`).
+- `MEJORA.md` (esta sección).
+
+### Pruebas
+
+- `node --check` OK en `app-core.js`, `sw.js` y los scripts inline de `index.html`.
+- Servidor local: `/`, `/index.html`, `/app-core.js`, `/sw.js` y `/manifest.json` dan 200, y la raíz ya sirve la marca v5.
+- Lógica pura en Node: **28/28 pasadas** (terminada + episodio nuevo sin ver → viendo; ya visto → se queda; sin motivo nuevo no se pisa la decisión manual; primera comprobación con total crecido; abandonada nunca resucita; sin comenzar con progreso → viendo y sin progreso se queda; futuro no cuenta; episodio manual nuevo; restauración de detalle desde biblioteca, dashboard, buscador, comunidad y perfil; persistir al arrancar no borra lo pendiente; otro usuario no restaura; perfil público y episodio manual; debounce y coalesce agrupan ráfagas en una ejecución; concurrencia limitada con fallo aislado; marca v5).
+- Sin ids duplicados (170 ids), todos los `onclick` resuelven y `firebaseConfig` idéntica a `main`.
+- **No probado:** con la cuenta y biblioteca reales de Víctor (sin credenciales): que ya no se quede pillada en su móvil, la vuelta a «viendo» con una serie real terminada y la recarga dentro de una serie quedan para su prueba tras subir/fusionar o por ZIP. Cómo probarlo: abrir una serie, recargar y comprobar que sigue dentro; marcar una serie como terminada, pulsar «Actualizar datos» cuando haya episodio nuevo y ver que pasa a «Viendo»; usar la app un rato marcando episodios y entrando/saliendo del dashboard.
+
+### Pendiente de decisión de Víctor
+
+1. ¿Subir `mejora-v5` a GitHub como rama de prueba, o fusionarla en `main` para que le llegue a Pages y a la app instalada?
