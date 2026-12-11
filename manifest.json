@@ -5,22 +5,30 @@
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "background_color": "#0B0F19",
   "theme_color": "#0B0F19",
   "description": "Tu gestor personal para registrar series, anime y películas.",
+  "lang": "es",
   "orientation": "portrait",
+  "categories": [
+    "entertainment"
+  ],
   "icons": [
     {
       "src": "./BingeTracker.png",
-      "sizes": "192x192",
+      "sizes": "2048x2048",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "./BingeTracker.png",
-      "sizes": "512x512",
+      "sizes": "2048x2048",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "maskable"
     }
   ]
 }

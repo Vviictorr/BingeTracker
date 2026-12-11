@@ -8,7 +8,9 @@
 
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0B0F19">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="BingeTracker">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="BingeTracker.png">
 
@@ -177,8 +179,8 @@
                         <p class="text-gray-400 text-sm">Aquí tienes tu resumen del día.</p>
                     </div>
                     <!-- Botón de Instalación PWA (Oculto por defecto hasta que sea instalable) -->
-                    <button id="install-btn" class="hidden bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-4 py-2.5 rounded-xl font-bold text-xs items-center gap-2 transition-transform hover:scale-105 active:scale-95 shadow-lg">
-                        <i class="ph-bold ph-download-simple text-base">></i> Instalar App
+                    <button type="button" id="install-btn" onclick="installApp()" class="hidden bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-4 py-2.5 rounded-xl font-bold text-xs items-center gap-2 transition-transform hover:scale-105 active:scale-95 shadow-lg">
+                        <i class="ph-bold ph-download-simple text-base"></i> Instalar App
                     </button>
                 </header>
 
@@ -352,6 +354,14 @@
                         <p id="content-language-status" class="text-xs text-gray-500 mt-3">Todavía no has elegido idioma.</p>
                     </div>
 
+                    <!-- Instalación como app independiente -->
+                    <div class="glass-card p-6 rounded-2xl">
+                        <div class="flex items-center gap-3 mb-3"><i class="ph-fill ph-device-mobile text-2xl text-accent-emerald"></i><h2 class="text-xl font-bold">Instalar app</h2></div>
+                        <p class="text-sm text-gray-400 mb-4">Instálala como una app de verdad para que se abra a pantalla completa, sin la barra de Brave ni de otro navegador. No uses «Añadir a pantalla de inicio»: eso solo crea un acceso directo que sigue abriéndose en el navegador.</p>
+                        <button type="button" id="profile-install-btn" onclick="installApp()" class="bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-5 py-3 rounded-xl font-bold text-sm transition"><i class="ph-bold ph-download-simple"></i> <span id="profile-install-label">Instalar app</span></button>
+                        <p id="install-status" class="text-xs text-gray-500 mt-3" role="status">Comprobando si este navegador permite instalarla…</p>
+                    </div>
+
                     <!-- Copia de seguridad y versión -->
                     <div class="glass-card p-6 rounded-2xl">
                         <div class="flex items-center gap-3 mb-3"><i class="ph-fill ph-floppy-disk text-2xl text-accent-emerald"></i><h2 class="text-xl font-bold">Copia de seguridad</h2></div>
@@ -360,7 +370,7 @@
                             <button type="button" onclick="exportBackup()" class="bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-5 py-3 rounded-xl font-bold text-sm transition"><i class="ph-bold ph-download-simple"></i> Exportar copia</button>
                             <label class="relative bg-white/10 hover:bg-white/20 transition-all rounded-xl px-5 py-3 border border-white/20 cursor-pointer text-sm font-bold text-white"><i class="ph-bold ph-upload-simple"></i> Importar copia<input type="file" id="backup-import-input" accept="application/json,.json" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleImportBackup(event)"></label>
                         </div>
-                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v2 · 11 dic 2026</span></p>
+                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v3 · 11 dic 2026</span></p>
                         <p class="text-xs text-gray-500 mt-1">Si tu móvil muestra una versión anterior, cierra la app del todo y vuelve a abrirla con conexión: se actualiza sola al arrancar.</p>
                     </div>
 
@@ -560,6 +570,29 @@
                     searchGrid.classList.toggle('hidden', state.communityTab !== 'search');
                 }
             } catch (e) { window.__btInitialNavState = null; }
+
+            // Instalación PWA: capturar el evento cuanto antes, porque puede
+            // llegar antes de que el módulo principal (Firebase) termine de cargar.
+            window.__btDeferredInstallPrompt = null;
+            window.__btAppInstalled = false;
+            window.addEventListener('beforeinstallprompt', function (event) {
+                event.preventDefault();
+                window.__btDeferredInstallPrompt = event;
+                var dashBtn = document.getElementById('install-btn');
+                if (dashBtn) dashBtn.classList.remove('hidden');
+                var status = document.getElementById('install-status');
+                if (status) status.textContent = 'Este navegador permite instalarla como app independiente. Pulsa «Instalar app».';
+            });
+            window.addEventListener('appinstalled', function () {
+                window.__btDeferredInstallPrompt = null;
+                window.__btAppInstalled = true;
+                var dashBtn = document.getElementById('install-btn');
+                if (dashBtn) dashBtn.classList.add('hidden');
+                var label = document.getElementById('profile-install-label');
+                if (label) label.textContent = 'App instalada';
+                var status = document.getElementById('install-status');
+                if (status) status.textContent = 'Ya está instalada. Ábrela desde su icono y entrará sin la barra del navegador.';
+            });
 
             // Service worker: solo en http(s); al abrir el ZIP como file:// no existe y la app funciona igual.
             try {
@@ -857,30 +890,96 @@
         window.addEventListener('pagehide', persistNavState);
         document.addEventListener('visibilitychange', () => { if (document.hidden) persistNavState(); });
 
-        // PWA Install Prompt Variable
-        let deferredPrompt = null;
+        // Instalación como app independiente (Ronda 3).
+        // El evento puede haber sido capturado por el script temprano.
+        let deferredPrompt = window.__btDeferredInstallPrompt || null;
+        let installCompleted = window.__btAppInstalled === true;
+
+        function currentInstallState() {
+            const modes = ['standalone', 'fullscreen', 'minimal-ui'];
+            const displayMode = modes.find((mode) => window.matchMedia && window.matchMedia(`(display-mode: ${mode})`).matches) || 'browser';
+            return core.getInstallState({
+                displayMode,
+                standalone: installCompleted || window.navigator.standalone === true,
+                protocol: location.protocol,
+                hasPrompt: !!deferredPrompt
+            });
+        }
+
+        function renderInstallState() {
+            const state = currentInstallState();
+            const dashBtn = document.getElementById('install-btn');
+            const profileBtn = document.getElementById('profile-install-btn');
+            const label = document.getElementById('profile-install-label');
+            const status = document.getElementById('install-status');
+            if (dashBtn) dashBtn.classList.toggle('hidden', state !== 'ready');
+            if (profileBtn) {
+                profileBtn.disabled = state === 'installed';
+                profileBtn.classList.toggle('opacity-60', state === 'installed');
+                profileBtn.classList.toggle('cursor-not-allowed', state === 'installed');
+            }
+            if (label) label.textContent = state === 'installed' ? 'App instalada' : 'Instalar app';
+            if (status) {
+                status.textContent = state === 'installed'
+                    ? 'Ya estás usando BingeTracker como app instalada, sin la barra del navegador.'
+                    : state === 'ready'
+                        ? 'Este navegador permite instalarla como app independiente. Pulsa «Instalar app».'
+                        : state === 'file'
+                            ? 'Estás abriendo el archivo local del ZIP: desde ahí no se puede instalar. Abre el enlace web de BingeTracker en Chrome o Brave.'
+                            : 'Si el instalador no aparece, usa el menú del navegador y elige «Instalar app». Si ya tienes un acceso directo viejo, bórralo antes y vuelve a instalarla.';
+            }
+            return state;
+        }
+
+        function showInstallHelp(state) {
+            const message = state === 'file'
+                ? 'Estás abriendo BingeTracker desde el archivo local del ZIP, y desde un archivo local el navegador no puede instalarla.\n\nAbre el enlace web de BingeTracker en Chrome o Brave, entra en el menú del navegador y elige «Instalar app». No elijas «Añadir a pantalla de inicio», porque eso solo crea un acceso directo que sigue abriéndose en el navegador.\n\nSi ya tienes un acceso directo o una instalación vieja, bórrala primero y vuelve a instalarla.'
+                : 'Este navegador no ha ofrecido el instalador automático.\n\nAbre el menú del navegador (los tres puntos) y elige «Instalar app». No elijas «Añadir a pantalla de inicio», porque eso solo crea un acceso directo que sigue abriéndose en el navegador, con su barra.\n\nSi ya tienes un acceso directo o una instalación vieja, bórrala primero y vuelve a instalarla. Si Brave te sigue enseñando su interfaz, prueba a instalarla desde Chrome, que es el navegador que mejor instala estas apps en Android.';
+            if (window.showConfirm) window.showConfirm('Instalar BingeTracker como app', message, () => {});
+        }
+
+        window.installApp = async () => {
+            const state = renderInstallState();
+            if (state === 'installed') {
+                if (window.showToast) showToast('BingeTracker ya está instalada como app', 'success');
+                return;
+            }
+            if (state !== 'ready' || !deferredPrompt) {
+                showInstallHelp(state);
+                return;
+            }
+            const promptEvent = deferredPrompt;
+            deferredPrompt = null;
+            window.__btDeferredInstallPrompt = null;
+            try {
+                await promptEvent.prompt();
+                const choice = await promptEvent.userChoice;
+                if (choice && choice.outcome === 'accepted') {
+                    if (window.showToast) showToast('Instalando BingeTracker como app…', 'success');
+                } else if (window.showToast) {
+                    showToast('Instalación cancelada. Puedes intentarlo desde el menú del navegador: «Instalar app».', 'info');
+                }
+            } catch (e) {
+                showInstallHelp('unavailable');
+            }
+            renderInstallState();
+        };
+
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault();
             deferredPrompt = e;
-            const installBtn = $('install-btn');
-            if(installBtn) installBtn.classList.remove('hidden');
+            window.__btDeferredInstallPrompt = e;
+            renderInstallState();
         });
-
-        document.addEventListener('DOMContentLoaded', () => {
-            const installBtn = $('install-btn');
-            if(installBtn) {
-                installBtn.addEventListener('click', async () => {
-                    if(deferredPrompt) {
-                        deferredPrompt.prompt();
-                        const { outcome } = await deferredPrompt.userChoice;
-                        if(outcome === 'accepted') {
-                            installBtn.classList.add('hidden');
-                        }
-                        deferredPrompt = null;
-                    }
-                });
-            }
+        window.addEventListener('appinstalled', () => {
+            deferredPrompt = null;
+            window.__btDeferredInstallPrompt = null;
+            installCompleted = true;
+            window.__btAppInstalled = true;
+            renderInstallState();
+            if (window.showToast) showToast('BingeTracker instalada como app', 'success');
         });
+        document.addEventListener('DOMContentLoaded', renderInstallState);
 
         const $ = (id) => document.getElementById(id);
 
