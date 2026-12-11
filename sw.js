@@ -1,18 +1,18 @@
 /*
- * BingeTracker — service worker (Ronda 1).
+ * BingeTracker — service worker (Ronda 2).
  *
  * Estrategia NETWORK-FIRST para la navegación y los archivos locales:
  * se intenta la red primero y solo se usa la caché si no hay conexión.
  * Así una versión nueva llega al móvil en vez de quedarse sirviendo la
  * copia vieja (fue la causa raíz de los problemas de actualización en
- * Athletics Pro). Solo se cachean respuestas OK; Firebase, TVMaze y los
+ * Athletics Pro). Solo se cachean respuestas OK; Firebase, TVMaze, MyMemory y los
  * CDN pasan siempre por la red y nunca se cachean datos ni autenticación.
  *
  * REGLA PARA CADA RONDA FUTURA: subir la versión de CACHE de abajo
- * (bingetracker-v2, v3...) y la marca APP_VERSION de app-core.js. Si no,
+ * (bingetracker-v3, v4...) y la marca APP_VERSION de app-core.js. Si no,
  * el móvil puede seguir sirviendo la versión anterior.
  */
-const CACHE = 'bingetracker-v1';
+const CACHE = 'bingetracker-v2';
 const LOCAL_FILES = ['./', './index.html', './app-core.js', './manifest.json', './BingeTracker.png'];
 
 self.addEventListener('install', (event) => {
@@ -59,7 +59,7 @@ self.addEventListener('fetch', (event) => {
 
     const isLocal = url.origin === self.location.origin &&
         LOCAL_FILES.some((file) => file !== './' && url.pathname.endsWith(file.replace('./', '')));
-    if (!isLocal) return; // Firebase / TVMaze / CDN: red, sin caché.
+    if (!isLocal) return; // Firebase / TVMaze / MyMemory / CDN: red, sin caché.
 
     event.respondWith(networkFirst(event.request));
 });

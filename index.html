@@ -63,15 +63,6 @@
         .star-rating .ph-star { transition: color 0.2s, transform 0.1s; cursor: pointer; }
         .star-rating .ph-star:hover { transform: scale(1.2); }
 
-        /* Translate Overrides */
-        .goog-te-banner-frame.skiptranslate, .skiptranslate iframe { display: none !important; }
-        body { top: 0px !important; }
-        .goog-tooltip { display: none !important; }
-        #google_translate_element select { background-color: #151C2C !important; color: white !important; border: 1px solid rgba(16, 185, 129, 0.5) !important; border-radius: 0.75rem !important; padding: 0.75rem !important; outline: none !important; }
-        .goog-logo-link { display: none !important; }
-        .goog-te-gadget { color: transparent !important; font-size: 0 !important; }
-        .goog-te-gadget .goog-te-combo { margin: 0; }
-
         #custom-bg { background-size: cover; background-position: center; opacity: 1; z-index: -1; mix-blend-mode: color-dodge; }
         :focus-visible { outline: 3px solid #10B981; outline-offset: 3px; }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
@@ -100,11 +91,27 @@
         <div class="glass-card p-6 rounded-2xl w-[90%] max-w-md">
             <h3 class="text-xl font-bold mb-2 text-white" id="backup-modal-title">Importar copia de seguridad</h3>
             <p class="text-gray-300 mb-3 text-sm leading-relaxed" id="backup-modal-message"></p>
-            <p class="text-gray-400 mb-6 text-sm leading-relaxed"><strong class="text-white">Fusionar</strong> añade y actualiza las series de la copia sin borrar las demás. <strong class="text-red-300">Sobrescribir</strong> borra de tu biblioteca las series que no estén en la copia.</p>
+            <p class="text-gray-400 mb-6 text-sm leading-relaxed"><strong class="text-white">Fusionar</strong> añade y actualiza lo que traiga la copia sin borrar lo demás. <strong class="text-red-300">Sobrescribir</strong> borra las series, valoraciones de episodios y seguidos que no estén en la copia. Si la copia es antigua y no trae alguna de esas partes, esa parte no se toca.</p>
             <div class="flex flex-wrap justify-end gap-3">
                 <button type="button" id="backup-btn-cancel" onclick="closeBackupModal()" class="px-4 py-2 rounded-xl text-gray-300 hover:bg-white/10 transition text-sm font-medium">Cancelar</button>
                 <button type="button" id="backup-btn-overwrite" onclick="confirmImportBackup('overwrite')" class="px-4 py-2 rounded-xl bg-red-500/20 border border-red-500/40 text-red-200 font-medium hover:bg-red-500/40 transition text-sm">Sobrescribir</button>
                 <button type="button" id="backup-btn-merge" onclick="confirmImportBackup('merge')" class="px-5 py-2 rounded-xl bg-accent-purple text-white font-medium hover:bg-purple-500 transition shadow-lg shadow-purple-500/20 text-sm">Fusionar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="language-modal" class="fixed inset-0 z-[170] bg-dark-900/90 backdrop-blur-sm flex items-center justify-center hidden" role="dialog" aria-modal="true" aria-labelledby="language-modal-title">
+        <div class="glass-card p-6 rounded-2xl w-[92%] max-w-md">
+            <div class="flex items-center gap-3 mb-3"><i class="ph-fill ph-translate text-3xl text-accent-emerald"></i><h3 class="text-2xl font-bold text-white" id="language-modal-title">¿En qué idioma quieres el contenido?</h3></div>
+            <p class="text-gray-300 mb-5 text-sm leading-relaxed">Traduciremos los títulos y sinopsis de los episodios y la sinopsis de cada serie. Los títulos de las series no se cambian: HunterxHunter seguirá siendo HunterxHunter. Tu elección se guarda y se mantiene al recargar.</p>
+            <div class="grid grid-cols-2 gap-3" id="language-options">
+                <button type="button" onclick="chooseContentLanguage('es')" class="px-4 py-3 rounded-xl bg-accent-emerald/20 border border-accent-emerald/40 text-emerald-200 font-bold hover:bg-accent-emerald/30 transition">Español</button>
+                <button type="button" onclick="chooseContentLanguage('en')" class="px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white font-bold hover:bg-white/20 transition">English</button>
+                <button type="button" onclick="chooseContentLanguage('fr')" class="px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white font-bold hover:bg-white/20 transition">Français</button>
+                <button type="button" onclick="chooseContentLanguage('de')" class="px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white font-bold hover:bg-white/20 transition">Deutsch</button>
+                <button type="button" onclick="chooseContentLanguage('it')" class="px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white font-bold hover:bg-white/20 transition">Italiano</button>
+                <button type="button" onclick="chooseContentLanguage('pt')" class="px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white font-bold hover:bg-white/20 transition">Português</button>
+                <button type="button" onclick="chooseContentLanguage('none')" class="col-span-2 px-4 py-3 rounded-xl bg-dark-800 border border-white/15 text-gray-200 font-bold hover:bg-white/10 transition">Sin traducir / original</button>
             </div>
         </div>
     </div>
@@ -328,22 +335,32 @@
                         <div id="profile-bg-grid" class="flex gap-4 overflow-x-auto pb-4 snap-x custom-scrollbar"></div>
                     </div>
 
-                    <!-- Translate -->
+                    <!-- Idioma del contenido -->
                     <div class="glass-card p-6 rounded-2xl">
-                        <div class="flex items-center gap-3 mb-4"><i class="ph-fill ph-translate text-2xl text-accent-emerald"></i><h2 class="text-xl font-bold">Traductor Global</h2></div>
-                        <p class="text-sm text-gray-400 mb-3">Selecciona tu idioma para traducir automáticamente todas las descripciones e información de las series.</p>
-                        <div id="google_translate_element" class="bg-dark-800/50 p-4 rounded-xl border border-white/10 inline-block"></div>
+                        <div class="flex items-center gap-3 mb-4"><i class="ph-fill ph-translate text-2xl text-accent-emerald"></i><h2 class="text-xl font-bold">Idioma del contenido</h2></div>
+                        <p class="text-sm text-gray-400 mb-4">Elige el idioma para los títulos y sinopsis de los episodios y la sinopsis de cada serie. Los títulos de las series nunca se traducen: <span translate="no">HunterxHunter</span> se queda <span translate="no">HunterxHunter</span>. Tu elección se guarda en este dispositivo y en tu cuenta.</p>
+                        <label for="content-language-select" class="block text-xs font-bold uppercase text-gray-400 mb-2">Idioma</label>
+                        <select id="content-language-select" onchange="setContentLanguage(this.value)" class="w-full sm:w-auto bg-dark-800/80 border border-accent-emerald/40 rounded-xl px-4 py-3 text-white font-bold outline-none focus:border-accent-emerald">
+                            <option value="es">Español</option>
+                            <option value="en">English</option>
+                            <option value="fr">Français</option>
+                            <option value="de">Deutsch</option>
+                            <option value="it">Italiano</option>
+                            <option value="pt">Português</option>
+                            <option value="none">Sin traducir / original</option>
+                        </select>
+                        <p id="content-language-status" class="text-xs text-gray-500 mt-3">Todavía no has elegido idioma.</p>
                     </div>
 
                     <!-- Copia de seguridad y versión -->
                     <div class="glass-card p-6 rounded-2xl">
                         <div class="flex items-center gap-3 mb-3"><i class="ph-fill ph-floppy-disk text-2xl text-accent-emerald"></i><h2 class="text-xl font-bold">Copia de seguridad</h2></div>
-                        <p class="text-sm text-gray-400 mb-4">Exporta tu biblioteca (series, progreso, notas, fondo e historial) a un archivo JSON, o importa una copia anterior. Al importar podrás fusionarla con lo que tienes o sobrescribirlo, con aviso antes de borrar nada.</p>
+                        <p class="text-sm text-gray-400 mb-4">Exporta TODO: biblioteca y progreso, valoraciones por episodio, seguidos, fondo, historial e idioma. Al importar podrás fusionarlo con lo que tienes o sobrescribirlo, con aviso antes de borrar nada. Las copias antiguas de la Ronda 1 también se pueden importar.</p>
                         <div class="flex flex-wrap gap-3">
                             <button type="button" onclick="exportBackup()" class="bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-5 py-3 rounded-xl font-bold text-sm transition"><i class="ph-bold ph-download-simple"></i> Exportar copia</button>
                             <label class="relative bg-white/10 hover:bg-white/20 transition-all rounded-xl px-5 py-3 border border-white/20 cursor-pointer text-sm font-bold text-white"><i class="ph-bold ph-upload-simple"></i> Importar copia<input type="file" id="backup-import-input" accept="application/json,.json" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleImportBackup(event)"></label>
                         </div>
-                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v1 · 11 dic 2026</span></p>
+                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v2 · 11 dic 2026</span></p>
                         <p class="text-xs text-gray-500 mt-1">Si tu móvil muestra una versión anterior, cierra la app del todo y vuelve a abrirla con conexión: se actualiza sola al arrancar.</p>
                     </div>
 
@@ -372,7 +389,7 @@
                             <img id="detail-poster" src="" class="w-28 md:w-48 rounded-2xl shadow-2xl border border-white/10 hidden md:block aspect-[2/3] object-cover bg-dark-800">
                             <div class="flex-1">
                                 <div id="detail-genres" class="flex flex-wrap gap-2 mb-3"></div>
-                                <h1 id="detail-title" class="text-4xl md:text-6xl font-black mb-2 drop-shadow-lg">Título</h1>
+                                <h1 id="detail-title" translate="no" class="text-4xl md:text-6xl font-black mb-2 drop-shadow-lg">Título</h1>
                                 <div class="flex flex-wrap items-center gap-4 text-sm text-gray-200 font-medium mb-4">
                                     <span id="detail-status" class="px-2 py-1 bg-white/10 border border-white/20 rounded-md uppercase font-bold text-[10px]"></span>
                                     <span><i class="ph-fill ph-clock mr-1"></i> <span id="detail-runtime-val">0</span>m</span>
@@ -391,6 +408,8 @@
                         <div class="md:col-span-2">
                             <h3 class="text-xl font-bold mb-3 border-b border-white/10 pb-2">Sinopsis</h3>
                             <div id="detail-summary" class="text-gray-300 text-sm leading-relaxed prose prose-invert"></div>
+                            <button type="button" id="detail-summary-original-btn" onclick="toggleOriginalSummary('detail')" class="hidden mt-3 text-xs font-bold text-accent-emerald hover:text-emerald-300 transition">Ver original</button>
+                            <div id="detail-summary-original" class="hidden mt-3 text-gray-400 text-sm leading-relaxed border-l-2 border-white/10 pl-3"></div>
                         </div>
                         <div class="md:col-span-1">
                             <div id="detail-tracker-card" class="glass-card p-6 rounded-2xl hidden flex-col gap-4">
@@ -465,7 +484,7 @@
                     <div class="flex flex-col md:flex-row items-center gap-6 mb-12 text-center md:text-left">
                         <div class="w-24 h-24 md:w-32 md:h-32 rounded-full flex items-center justify-center shadow-xl border-4 border-dark-900 overflow-hidden shrink-0" id="pub-avatar"></div>
                         <div>
-                            <h1 class="text-4xl md:text-6xl font-black mb-4" id="pub-name">Usuario</h1>
+                            <h1 translate="no" class="text-4xl md:text-6xl font-black mb-4" id="pub-name">Usuario</h1>
                             <div class="flex flex-wrap justify-center md:justify-start gap-3 text-gray-200 font-medium">
                                 <span class="bg-white/10 px-4 py-2 rounded-xl border border-white/10 flex items-center gap-2" id="pub-stat-shows"></span>
                                 <span class="bg-white/10 px-4 py-2 rounded-xl border border-white/10 flex items-center gap-2" id="pub-stat-eps"></span>
@@ -473,7 +492,7 @@
                             </div>
                         </div>
                     </div>
-                    <h3 class="text-2xl font-bold mb-6 border-b border-white/10 pb-2">Librería de <span id="pub-name-short" class="text-rose-400"></span></h3>
+                    <h3 class="text-2xl font-bold mb-6 border-b border-white/10 pb-2">Librería de <span translate="no" id="pub-name-short" class="text-rose-400"></span></h3>
                     <div id="pub-shows-empty" class="hidden flex-col items-center py-10 opacity-50"><i class="ph-duotone ph-ghost text-5xl mb-2"></i><p>Vacío.</p></div>
                     <div id="pub-shows-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 md:gap-6"></div>
                 </div>
@@ -491,13 +510,13 @@
                     <div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent"></div>
                     <div class="absolute bottom-0 left-0 w-full p-6 md:p-10 pb-4">
                         <span id="ep-modal-badge" class="bg-accent-emerald text-white text-[10px] font-bold px-2 py-1 rounded shadow uppercase tracking-wider mb-2 inline-block"></span>
-                        <h2 id="ep-modal-title" class="text-3xl md:text-5xl font-black text-white leading-tight"></h2>
+                        <h2 id="ep-modal-title" class="bt-episode-title text-3xl md:text-5xl font-black text-white leading-tight"></h2>
                     </div>
                 </div>
 
                 <div class="p-6 md:p-10 max-w-5xl mx-auto w-full flex flex-col md:flex-row gap-8 flex-1">
                     <div class="flex-1 space-y-6">
-                        <div><h3 class="text-xl font-bold mb-3 border-b border-white/10 pb-2">Sinopsis</h3><div id="ep-modal-summary" class="text-sm text-gray-300 leading-relaxed"></div></div>
+                        <div><h3 class="text-xl font-bold mb-3 border-b border-white/10 pb-2">Sinopsis</h3><div id="ep-modal-summary" class="text-sm text-gray-300 leading-relaxed"></div><button type="button" id="ep-modal-summary-original-btn" onclick="toggleOriginalSummary('episode')" class="hidden mt-3 text-xs font-bold text-accent-emerald hover:text-emerald-300 transition">Ver original</button><div id="ep-modal-summary-original" class="hidden mt-3 text-gray-400 text-sm leading-relaxed border-l-2 border-white/10 pl-3"></div></div>
                         <div class="glass-card p-6 rounded-2xl border border-white/5">
                             <div class="flex justify-between items-center mb-4"><span class="text-sm text-gray-400 font-bold uppercase">Nota Comunidad</span><div class="flex items-center gap-2"><i class="ph-fill ph-star text-yellow-400 text-2xl"></i><span id="ep-modal-comm-rating" class="font-bold text-2xl">--</span><span class="text-gray-500 text-sm">/10</span></div></div>
                             <div class="flex justify-between items-center border-t border-white/10 pt-4"><span class="text-sm text-gray-400 font-bold uppercase">Tu Nota</span><div id="ep-modal-user-rating" class="flex gap-1 star-rating"><i class="ph ph-star text-2xl text-yellow-500" data-ep-val="1"></i><i class="ph ph-star text-2xl text-yellow-500" data-ep-val="2"></i><i class="ph ph-star text-2xl text-yellow-500" data-ep-val="3"></i><i class="ph ph-star text-2xl text-yellow-500" data-ep-val="4"></i><i class="ph ph-star text-2xl text-yellow-500" data-ep-val="5"></i></div></div>
@@ -512,19 +531,6 @@
             </section>
         </main>
     </div>
-
-    <!-- Google Translate Script -->
-    <script type="text/javascript">
-        function googleTranslateElementInit() {
-            new google.translate.TranslateElement({
-                pageLanguage: 'es',
-                includedLanguages: 'es,en,fr,de,it,pt',
-                layout: google.translate.TranslateElement.InlineLayout.SIMPLE
-            }, 'google_translate_element');
-        }
-    </script>
-    <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
-
 
     <!-- Utilidades puras + restauración de navegación antes de Firebase -->
     <script src="app-core.js"></script>
@@ -606,6 +612,18 @@
         let dashboardQuickMarks = {};
         let publicUsersFetchedAt = 0, publicUsersFetchPromise = null;
         let pendingBackup = null;
+        const LANGUAGE_KEY = 'bingetracker_content_language_v2';
+        let contentLanguage = null;
+        try { contentLanguage = core.normalizeContentLanguage(localStorage.getItem(LANGUAGE_KEY)); } catch (e) {}
+        let settingsLoaded = false;
+        let languagePrompted = false;
+        let languageChangedThisSession = false;
+        let currentPublicProfileUid = null;
+        let detailSummaryOriginalHtml = '';
+        let episodeSummaryOriginalHtml = '';
+        const translationMemory = new Map();
+        const translationInFlight = new Map();
+        let translationUnavailableUntil = 0;
 
         function persistNavState() {
             navState = core.normalizeNavState({
@@ -618,6 +636,8 @@
                 communityTab: currentCommunityTab,
                 detailShowId: currentDetailShowId ? Number(currentDetailShowId) : null,
                 detailTab: currentDetailTab,
+                detailEpisodeId: currentModalEpId ? Number(currentModalEpId) : null,
+                publicProfileUid: currentPublicProfileUid || null,
                 updatedAt: Date.now()
             });
             try {
@@ -647,6 +667,186 @@
             });
             return template.innerHTML;
         }
+
+        // --- Idioma del contenido (sin Google Translate) ---
+        // Solo se traducen títulos de episodios y sinopsis. Los títulos de
+        // series y nombres de personas no pasan nunca por este motor.
+        function readStoredLanguage(uid) {
+            try {
+                if (uid) {
+                    const perUser = core.normalizeContentLanguage(localStorage.getItem(`${LANGUAGE_KEY}:${uid}`));
+                    if (perUser) return perUser;
+                }
+                return core.normalizeContentLanguage(localStorage.getItem(LANGUAGE_KEY));
+            } catch (e) { return null; }
+        }
+        function persistLanguageLocal() {
+            try {
+                if (contentLanguage) {
+                    localStorage.setItem(LANGUAGE_KEY, contentLanguage);
+                    if (user?.uid) localStorage.setItem(`${LANGUAGE_KEY}:${user.uid}`, contentLanguage);
+                }
+            } catch (e) {}
+        }
+        function languageLabel(code) {
+            const found = core.CONTENT_LANGUAGES.find(item => item.code === code);
+            return found ? found.label : '';
+        }
+        function syncLanguageControls() {
+            const select = $('content-language-select');
+            const status = $('content-language-status');
+            if (select) {
+                if (contentLanguage) select.value = contentLanguage;
+                else select.selectedIndex = -1;
+            }
+            if (status) status.textContent = contentLanguage
+                ? `Idioma guardado: ${languageLabel(contentLanguage)}. Se mantiene al recargar y al volver a entrar.`
+                : 'Todavía no has elegido idioma.';
+        }
+        function maybePromptForLanguage() {
+            if (!user || !hasLoadedInitialData || !settingsLoaded || contentLanguage || languagePrompted) return;
+            languagePrompted = true;
+            $('language-modal')?.classList.remove('hidden');
+        }
+        function htmlToPlainText(html) {
+            const template = document.createElement('template');
+            template.innerHTML = String(html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<\/li>/gi, '\n');
+            return (template.content.textContent || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        }
+        async function translateChunk(chunk, source, target) {
+            const key = core.translationCacheKey(chunk, source, target);
+            if (translationMemory.has(key)) return translationMemory.get(key);
+            try {
+                const cached = localStorage.getItem(key);
+                if (cached) { translationMemory.set(key, cached); return cached; }
+            } catch (e) {}
+            if (translationInFlight.has(key)) return translationInFlight.get(key);
+            if (Date.now() < translationUnavailableUntil) throw new Error('translation-cooldown');
+            const request = (async () => {
+                const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${encodeURIComponent(source)}|${encodeURIComponent(target)}`;
+                const response = await fetch(url);
+                if (!response.ok) throw new Error('translation-http');
+                const translated = core.parseMyMemoryResponse(await response.json());
+                if (!translated) throw new Error('translation-empty');
+                translationMemory.set(key, translated);
+                try { localStorage.setItem(key, translated); } catch (e) {}
+                return translated;
+            })();
+            translationInFlight.set(key, request);
+            try { return await request; } finally { translationInFlight.delete(key); }
+        }
+        async function translateContentText(text, kind) {
+            const original = String(text || '').trim();
+            if (!original || !core.shouldTranslateContent(kind, contentLanguage)) return original;
+            const source = core.detectSourceLanguage(original);
+            if (source === contentLanguage) return original;
+            try {
+                const chunks = core.splitTextForTranslation(original, 450);
+                const translated = [];
+                for (const chunk of chunks) translated.push(await translateChunk(chunk, source, contentLanguage));
+                return translated.join(' ').trim() || original;
+            } catch (e) {
+                // Sin conexión o cuota agotada: original, sin romper ni repetir avisos.
+                translationUnavailableUntil = Date.now() + 5 * 60 * 1000;
+                return original;
+            }
+        }
+        function ensureOriginalTitleNote(el, original, show) {
+            let note = el.nextElementSibling;
+            if (!note || !note.classList.contains('bt-original-title-note')) note = null;
+            if (!show) { if (note) note.remove(); return; }
+            if (!note) {
+                note = document.createElement(el.tagName === 'H4' ? 'p' : 'span');
+                note.className = 'bt-original-title-note block text-[10px] text-gray-500 font-normal leading-snug mt-0.5';
+                el.insertAdjacentElement('afterend', note);
+            }
+            note.textContent = `Original: ${original}`;
+        }
+        function translateEpisodeTitleElement(el) {
+            if (!el) return;
+            if (!el.dataset.btOriginalTitle) el.dataset.btOriginalTitle = el.textContent.trim();
+            const original = el.dataset.btOriginalTitle;
+            const token = String((Number(el.dataset.btTranslationToken) || 0) + 1);
+            el.dataset.btTranslationToken = token;
+            el.textContent = original;
+            ensureOriginalTitleNote(el, original, false);
+            if (!core.shouldTranslateContent('episode-title', contentLanguage)) return;
+            const languageAtStart = contentLanguage;
+            translateContentText(original, 'episode-title').then(translated => {
+                if (el.dataset.btTranslationToken !== token || contentLanguage !== languageAtStart || !el.isConnected) return;
+                el.textContent = translated || original;
+                ensureOriginalTitleNote(el, original, !!translated && translated !== original);
+            }).catch(() => {});
+        }
+        function hydrateEpisodeTitles(root) {
+            (root || document).querySelectorAll('.bt-episode-title').forEach(translateEpisodeTitleElement);
+        }
+        function setSummaryContent(kind, html) {
+            const isDetail = kind === 'detail';
+            const main = $(isDetail ? 'detail-summary' : 'ep-modal-summary');
+            const originalBox = $(isDetail ? 'detail-summary-original' : 'ep-modal-summary-original');
+            const button = $(isDetail ? 'detail-summary-original-btn' : 'ep-modal-summary-original-btn');
+            if (!main) return;
+            const safeHtml = sanitizeSummary(html || 'Sin sinopsis.');
+            if (isDetail) detailSummaryOriginalHtml = safeHtml; else episodeSummaryOriginalHtml = safeHtml;
+            main.innerHTML = safeHtml;
+            main.style.whiteSpace = '';
+            if (originalBox) { originalBox.innerHTML = safeHtml; originalBox.classList.add('hidden'); }
+            if (button) { button.classList.add('hidden'); button.textContent = 'Ver original'; }
+            const plain = htmlToPlainText(safeHtml);
+            const summaryKind = isDetail ? 'show-summary' : 'episode-summary';
+            if (!plain || plain === 'Sin sinopsis.' || !core.shouldTranslateContent(summaryKind, contentLanguage)) return;
+            const token = String((Number(main.dataset.btTranslationToken) || 0) + 1);
+            main.dataset.btTranslationToken = token;
+            const languageAtStart = contentLanguage;
+            translateContentText(plain, summaryKind).then(translated => {
+                if (main.dataset.btTranslationToken !== token || contentLanguage !== languageAtStart) return;
+                if (!translated || translated === plain) return;
+                main.textContent = translated;
+                main.style.whiteSpace = 'pre-line';
+                if (button) button.classList.remove('hidden');
+            }).catch(() => {});
+        }
+        window.toggleOriginalSummary = (kind) => {
+            const isDetail = kind === 'detail';
+            const originalBox = $(isDetail ? 'detail-summary-original' : 'ep-modal-summary-original');
+            const button = $(isDetail ? 'detail-summary-original-btn' : 'ep-modal-summary-original-btn');
+            if (!originalBox) return;
+            const willShow = originalBox.classList.contains('hidden');
+            originalBox.classList.toggle('hidden', !willShow);
+            if (button) button.textContent = willShow ? 'Ocultar original' : 'Ver original';
+        };
+        function refreshTranslatedContent() {
+            hydrateEpisodeTitles(document);
+            if (detailSummaryOriginalHtml) setSummaryContent('detail', detailSummaryOriginalHtml);
+            if (episodeSummaryOriginalHtml) setSummaryContent('episode', episodeSummaryOriginalHtml);
+            const epTitle = $('ep-modal-title');
+            if (epTitle && epTitle.dataset.btOriginalTitle) translateEpisodeTitleElement(epTitle);
+        }
+        async function applyContentLanguage(code, opts = {}) {
+            const normalized = core.normalizeContentLanguage(code);
+            if (!normalized) return false;
+            contentLanguage = normalized;
+            userSettings = { ...userSettings, language: normalized };
+            persistLanguageLocal();
+            syncLanguageControls();
+            $('language-modal')?.classList.add('hidden');
+            refreshTranslatedContent();
+            if (opts.saveRemote !== false && user) {
+                try { await setDoc(doc(db, 'users', user.uid), { language: normalized }, { merge: true }); }
+                catch (e) { if (!opts.silentRemoteError) showToast('El idioma se guardó en este dispositivo, pero no en tu cuenta', 'error'); }
+            }
+            return true;
+        }
+        window.setContentLanguage = async (code) => {
+            languageChangedThisSession = true;
+            if (await applyContentLanguage(code)) showToast(`Idioma del contenido: ${languageLabel(contentLanguage)}`, 'success');
+        };
+        window.chooseContentLanguage = async (code) => {
+            languageChangedThisSession = true;
+            if (await applyContentLanguage(code)) showToast(`Idioma guardado: ${languageLabel(contentLanguage)}`, 'success');
+        };
+
         function cleanupUserListeners() {
             if (unsubscribeShows) unsubscribeShows();
             if (unsubscribeFollowing) unsubscribeFollowing();
@@ -741,6 +941,12 @@
                 cleanupUserListeners();
                 if (u) {
                     user = u;
+                    settingsLoaded = false; languagePrompted = false; languageChangedThisSession = false;
+                    let perUserLanguage = null;
+                    try { perUserLanguage = core.normalizeContentLanguage(localStorage.getItem(`${LANGUAGE_KEY}:${u.uid}`)); } catch (e) {}
+                    if (perUserLanguage) contentLanguage = perUserLanguage;
+                    else if (navState.uid && navState.uid !== u.uid) contentLanguage = null;
+                    syncLanguageControls();
                     const storedNav = readStoredNavState(u.uid);
                     if (storedNav) navState = storedNav;
                     else if (navState.uid && navState.uid !== u.uid) navState = core.normalizeNavState({ uid: u.uid });
@@ -767,9 +973,19 @@
                             $('app-container').classList.remove('hidden'); setTimeout(() => $('app-container').classList.remove('opacity-0'), 50);
                             setCommTab(currentCommunityTab, { persist: false });
                             switchView(currentActiveView, { persist: false });
-                            if (navState.detailShowId && (!navState.uid || navState.uid === u.uid)) {
-                                openShowDetail(navState.detailShowId, { detailTab: navState.detailTab });
+                            if ((!navState.uid || navState.uid === u.uid) && navState.publicProfileUid) {
+                                openPublicProfile(navState.publicProfileUid);
                             }
+                            if (navState.detailShowId && (!navState.uid || navState.uid === u.uid)) {
+                                const episodeToRestore = navState.detailEpisodeId;
+                                openShowDetail(navState.detailShowId, { detailTab: navState.detailTab }).then(() => {
+                                    if (episodeToRestore && currentDetailShowId === String(navState.detailShowId)
+                                        && currentDetailEpisodesData.some(ep => String(ep.id) === String(episodeToRestore))) {
+                                        openEpisodeModal(String(episodeToRestore));
+                                    }
+                                }).catch(() => {});
+                            }
+                            maybePromptForLanguage();
                         } else {
                             if(currentActiveView === 'dashboard') renderDashboard();
                             if(currentActiveView === 'library') renderLibrary();
@@ -783,11 +999,34 @@
 
                     unsubscribeFollowing = onSnapshot(collection(db, 'users', u.uid, 'following'), (snap) => { followingUsers = {}; snap.forEach(d => followingUsers[d.id] = d.data()); if(currentActiveView === 'community') renderCommunity(); }, () => {});
                     unsubscribeSettings = onSnapshot(doc(db, 'users', u.uid), (docSnap) => {
-                        if(docSnap.exists()) { userSettings = { history: [], background: '', ...docSnap.data() }; applyCustomBg(userSettings.background); if(currentActiveView === 'dashboard') renderHistoryUI(); }
-                    }, () => {});
+                        settingsLoaded = true;
+                        if(docSnap.exists()) {
+                            userSettings = { history: [], background: '', ...docSnap.data() };
+                            const remoteLanguage = core.normalizeContentLanguage(userSettings.language);
+                            if (remoteLanguage && !languageChangedThisSession) {
+                                const changed = contentLanguage !== remoteLanguage;
+                                contentLanguage = remoteLanguage;
+                                persistLanguageLocal(); syncLanguageControls();
+                                if (changed) refreshTranslatedContent();
+                            } else if (contentLanguage && remoteLanguage !== contentLanguage) {
+                                userSettings.language = contentLanguage;
+                                setDoc(doc(db, 'users', u.uid), { language: contentLanguage }, { merge: true }).catch(() => {});
+                            }
+                            applyCustomBg(userSettings.background);
+                            if(currentActiveView === 'dashboard') renderHistoryUI();
+                        } else if (contentLanguage) {
+                            userSettings = { ...userSettings, language: contentLanguage };
+                            setDoc(doc(db, 'users', u.uid), { language: contentLanguage }, { merge: true }).catch(() => {});
+                        }
+                        syncLanguageControls();
+                        maybePromptForLanguage();
+                    }, () => { settingsLoaded = true; maybePromptForLanguage(); });
                 } else {
                     user = null; trackedShows = {}; followingUsers = {}; allPublicUsers = [];
                     userSettings = { history: [], background: '' }; hasLoadedInitialData = false;
+                    settingsLoaded = false; languagePrompted = false; languageChangedThisSession = false;
+                    currentPublicProfileUid = null;
+                    $('language-modal')?.classList.add('hidden');
                     if (unsubscribeShowComm) unsubscribeShowComm();
                     if (unsubscribeCurrentEpComm) unsubscribeCurrentEpComm();
                     unsubscribeShowComm = unsubscribeCurrentEpComm = null;
@@ -812,7 +1051,7 @@
             if (opts.persist !== false) persistNavState();
             if(v==='dashboard') { renderDashboard(); renderHistoryUI(); }
             if(v==='library') renderLibrary();
-            if(v==='profile') renderStats();
+            if(v==='profile') { syncLanguageControls(); renderStats(); }
             if(v==='search' && !discoverLoaded) { performSearch(); discoverLoaded = true; }
             if(v==='community') renderCommunity();
         };
@@ -881,7 +1120,7 @@
             $('dash-history-empty').classList.add('hidden'); grid.classList.remove('hidden');
             grid.innerHTML = hist.map(h => {
                 const dateStr = new Date(h.date).toLocaleDateString('es-ES', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
-                return `<div class="flex-none w-56 glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(h.showId) || 0})"><div class="h-28 relative"><img src="${safeImg(h.img, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 via-dark-900/40 to-transparent"></div><div class="absolute bottom-2 left-3"><h4 class="font-bold text-sm text-white drop-shadow truncate w-40">${esc(h.showName)}</h4><span class="text-[10px] text-gray-300 font-bold bg-black/80 px-1.5 py-0.5 rounded mr-1">T${String(h.s).padStart(2,'0')}E${String(h.e).padStart(2,'0')}</span><span class="text-[8px] text-gray-400">${esc(dateStr)}</span></div></div></div>`;
+                return `<div class="flex-none w-56 glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(h.showId) || 0})"><div class="h-28 relative"><img src="${safeImg(h.img, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 via-dark-900/40 to-transparent"></div><div class="absolute bottom-2 left-3"><h4 translate="no" class="font-bold text-sm text-white drop-shadow truncate w-40">${esc(h.showName)}</h4><span class="text-[10px] text-gray-300 font-bold bg-black/80 px-1.5 py-0.5 rounded mr-1">T${String(h.s).padStart(2,'0')}E${String(h.e).padStart(2,'0')}</span><span class="text-[8px] text-gray-400">${esc(dateStr)}</span></div></div></div>`;
             }).join('');
         }
         
@@ -932,24 +1171,42 @@
         }
 
 
-        // --- Copia de seguridad JSON (biblioteca + fondo e historial) ---
-        window.exportBackup = () => {
+        // --- Copia de seguridad JSON completa (v2; compatible con copias v1) ---
+        window.exportBackup = async () => {
             if (!user) return;
-            const backup = {
-                format: 'bingetracker-backup',
-                version: 1,
-                exportedAt: new Date().toISOString(),
-                shows: Object.values(trackedShows).map(s => core.sanitizeShow(s)).filter(Boolean),
-                settings: { background: userSettings.background || '', history: userSettings.history || [] }
-            };
-            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `bingetracker-copia-${new Date().toISOString().slice(0, 10)}.json`;
-            document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-            showToast(`Copia exportada (${backup.shows.length} series)`, 'success');
+            try {
+                const [ratingsSnap, followingSnap, settingsSnap] = await Promise.all([
+                    getDocs(collection(db, 'users', user.uid, 'episode_ratings')),
+                    getDocs(collection(db, 'users', user.uid, 'following')),
+                    getDoc(doc(db, 'users', user.uid))
+                ]);
+                const episodeRatings = [];
+                ratingsSnap.forEach(d => episodeRatings.push({ episodeId: d.id, ...(d.data() || {}) }));
+                const following = [];
+                followingSnap.forEach(d => following.push({ uid: d.id, ...(d.data() || {}) }));
+                const storedSettings = settingsSnap.exists() ? (settingsSnap.data() || {}) : {};
+                const backup = core.buildBackupData({
+                    shows: Object.values(trackedShows),
+                    settings: {
+                        background: storedSettings.background ?? userSettings.background ?? '',
+                        history: storedSettings.history ?? userSettings.history ?? [],
+                        language: contentLanguage || storedSettings.language || userSettings.language || null
+                    },
+                    episodeRatings,
+                    following
+                });
+                if (!backup) throw new Error('backup-build');
+                const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `bingetracker-copia-completa-${new Date().toISOString().slice(0, 10)}.json`;
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                showToast(`Copia completa exportada (${backup.shows.length} series, ${backup.episodeRatings.length} valoraciones, ${backup.following.length} seguidos)`, 'success');
+            } catch (e) {
+                showToast('No se pudo exportar la copia completa. Revisa tu conexión.', 'error');
+            }
         };
         window.closeBackupModal = () => { pendingBackup = null; $('backup-modal').classList.add('hidden'); };
         window.handleImportBackup = async (event) => {
@@ -961,7 +1218,9 @@
                 const backup = core.validateBackupData(parsed);
                 if (!backup) { showToast('Ese archivo no es una copia válida de BingeTracker', 'error'); return; }
                 pendingBackup = backup;
-                $('backup-modal-message').textContent = `La copia contiene ${backup.shows.length} serie(s)${backup.exportedAt ? ` y se exportó el ${new Date(backup.exportedAt).toLocaleDateString('es-ES')}` : ''}. Tu biblioteca actual tiene ${Object.keys(trackedShows).length} serie(s). ¿Cómo quieres importarla?`;
+                const ratingsText = backup.includesEpisodeRatings ? `${backup.episodeRatings.length} valoración(es) de episodios` : 'sin valoraciones de episodios (copia antigua: no se tocarán)';
+                const followingText = backup.includesFollowing ? `${backup.following.length} seguido(s)` : 'sin seguidos (copia antigua: no se tocarán)';
+                $('backup-modal-message').textContent = `La copia contiene ${backup.shows.length} serie(s), ${ratingsText} y ${followingText}${backup.exportedAt ? `, y se exportó el ${new Date(backup.exportedAt).toLocaleDateString('es-ES')}` : ''}. Tu biblioteca actual tiene ${Object.keys(trackedShows).length} serie(s). ¿Cómo quieres importarla?`;
                 $('backup-modal').classList.remove('hidden');
             } catch (e) { showToast('No se pudo leer la copia', 'error'); }
         };
@@ -972,13 +1231,42 @@
             buttons.forEach(b => { if (b) b.disabled = true; });
             try {
                 if (mode === 'overwrite') {
-                    const keep = new Set(backup.shows.map(s => String(s.showId)));
+                    const keepShows = new Set(backup.shows.map(s => String(s.showId)));
                     for (const id of Object.keys(trackedShows)) {
-                        if (!keep.has(String(id))) await deleteDoc(doc(db, 'users', user.uid, 'shows', String(id)));
+                        if (!keepShows.has(String(id))) await deleteDoc(doc(db, 'users', user.uid, 'shows', String(id)));
+                    }
+                    if (backup.includesEpisodeRatings) {
+                        const keepRatings = new Set(backup.episodeRatings.map(r => String(r.episodeId)));
+                        const existing = await getDocs(collection(db, 'users', user.uid, 'episode_ratings'));
+                        for (const d of existing.docs) {
+                            if (!keepRatings.has(String(d.id))) await deleteDoc(doc(db, 'users', user.uid, 'episode_ratings', String(d.id)));
+                        }
+                    }
+                    if (backup.includesFollowing) {
+                        const keepFollowing = new Set(backup.following.map(f => String(f.uid)));
+                        const existing = await getDocs(collection(db, 'users', user.uid, 'following'));
+                        for (const d of existing.docs) {
+                            if (!keepFollowing.has(String(d.id))) await deleteDoc(doc(db, 'users', user.uid, 'following', String(d.id)));
+                        }
                     }
                 }
                 for (const show of backup.shows) {
                     await setDoc(doc(db, 'users', user.uid, 'shows', String(show.showId)), show, { merge: mode === 'merge' });
+                }
+                if (backup.includesEpisodeRatings) {
+                    for (const item of backup.episodeRatings) {
+                        await setDoc(doc(db, 'users', user.uid, 'episode_ratings', String(item.episodeId)), { rating: item.rating }, { merge: mode === 'merge' });
+                    }
+                }
+                if (backup.includesFollowing) {
+                    for (const followed of backup.following) {
+                        await setDoc(doc(db, 'users', user.uid, 'following', String(followed.uid)), followed, { merge: mode === 'merge' });
+                        followingUsers[followed.uid] = followed;
+                    }
+                    if (mode === 'overwrite') {
+                        const keepFollowing = new Set(backup.following.map(f => String(f.uid)));
+                        Object.keys(followingUsers).forEach(uid => { if (!keepFollowing.has(String(uid))) delete followingUsers[uid]; });
+                    }
                 }
                 let history = backup.settings.history || [];
                 if (mode === 'merge') {
@@ -990,16 +1278,39 @@
                     }).slice(0, 20);
                 }
                 const background = mode === 'merge' && !backup.settings.background ? (userSettings.background || '') : (backup.settings.background || '');
-                await setDoc(doc(db, 'users', user.uid), { background, history }, { merge: true });
+                const settingsToWrite = { background, history };
+                let languageToApply = undefined;
+                if (backup.includesLanguage) {
+                    if (backup.settings.language) languageToApply = backup.settings.language;
+                    else if (mode === 'overwrite') languageToApply = null;
+                }
+                if (languageToApply !== undefined) settingsToWrite.language = languageToApply;
+                await setDoc(doc(db, 'users', user.uid), settingsToWrite, { merge: true });
                 userSettings = { ...userSettings, background, history };
+                if (languageToApply) {
+                    languageChangedThisSession = true;
+                    await applyContentLanguage(languageToApply, { saveRemote: false });
+                } else if (languageToApply === null) {
+                    contentLanguage = null;
+                    userSettings.language = null;
+                    languagePrompted = false;
+                    try {
+                        localStorage.removeItem(LANGUAGE_KEY);
+                        localStorage.removeItem(`${LANGUAGE_KEY}:${user.uid}`);
+                    } catch (e) {}
+                    syncLanguageControls();
+                    refreshTranslatedContent();
+                }
                 applyCustomBg(background);
                 closeBackupModal();
-                showToast(mode === 'merge' ? 'Copia fusionada con tu biblioteca' : 'Biblioteca sobrescrita con la copia', 'success');
+                showToast(mode === 'merge' ? 'Copia completa fusionada con tus datos' : 'Datos sobrescritos con la copia completa', 'success');
                 if (currentActiveView === 'library') renderLibrary();
                 if (currentActiveView === 'dashboard') { renderDashboard(); renderHistoryUI(); }
-                if (currentActiveView === 'profile') renderStats();
+                if (currentActiveView === 'profile') { syncLanguageControls(); renderStats(); }
+                if (currentActiveView === 'community') renderCommunity();
+                maybePromptForLanguage();
             } catch (e) {
-                showToast('No se pudo importar la copia. Tu biblioteca puede haber quedado a medias; revisa tu conexión.', 'error');
+                showToast('No se pudo importar la copia. Tus datos pueden haber quedado a medias; revisa tu conexión.', 'error');
             } finally {
                 buttons.forEach(b => { if (b) b.disabled = false; });
             }
@@ -1055,10 +1366,10 @@
                             continueCards.push(`
                                 <div class="flex-none w-64 glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(dbShow.showId) || 0})">
                                     <div class="h-36 relative"><img src="${safeImg(img, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent"></div>
-                                        <div class="absolute bottom-2 left-3 right-3 flex justify-between items-end"><div><h4 class="font-bold text-sm text-white drop-shadow truncate w-40">${esc(dbShow.name)}</h4><span class="text-[10px] text-accent-emerald font-bold bg-black/80 px-1.5 py-0.5 rounded shadow">T${String(nextEp.season).padStart(2,'0')}E${String(nextEp.number).padStart(2,'0')}</span></div><div class="bg-black/60 rounded px-1 text-[9px] font-bold text-white border border-white/20">${pct}%</div></div>
+                                        <div class="absolute bottom-2 left-3 right-3 flex justify-between items-end"><div><h4 translate="no" class="font-bold text-sm text-white drop-shadow truncate w-40">${esc(dbShow.name)}</h4><span class="text-[10px] text-accent-emerald font-bold bg-black/80 px-1.5 py-0.5 rounded shadow">T${String(nextEp.season).padStart(2,'0')}E${String(nextEp.number).padStart(2,'0')}</span></div><div class="bg-black/60 rounded px-1 text-[9px] font-bold text-white border border-white/20">${pct}%</div></div>
                                         <div class="absolute bottom-0 left-0 h-1 bg-accent-emerald transition-all" style="width: ${pct}%"></div>
                                     </div>
-                                    <div class="p-3 flex justify-between items-center bg-dark-800/50"><p class="text-[11px] text-gray-300 line-clamp-1 pr-2">${esc(nextEp.name)}</p>
+                                    <div class="p-3 flex justify-between items-center bg-dark-800/50"><p class="text-[11px] text-gray-300 pr-2 min-w-0"><span class="bt-episode-title line-clamp-1">${esc(nextEp.name)}</span></p>
                                         <button type="button" aria-label="Marcar episodio como visto" onclick="event.stopPropagation(); quickMark('${nextEp.id}')" class="shrink-0 bg-white/5 border border-white/10 hover:bg-accent-emerald text-emerald-400 hover:text-white w-8 h-8 rounded-full flex items-center justify-center transition-all hover:scale-110 active:scale-95"><i class="ph-bold ph-check"></i></button>
                                     </div>
                                 </div>`);
@@ -1071,13 +1382,14 @@
                 });
                 await Promise.all(promises);
                 if (myToken !== dashboardRenderToken) return;
-                $('dash-continue-grid').innerHTML = continueCards.join('');
+                $('dash-continue-grid').innerHTML = continueCards.join(''); hydrateEpisodeTitles($('dash-continue-grid'));
 
                 if(upcoming.length > 0) {
                     upcoming.sort((a,b) => new Date(a.ep.airdate) - new Date(b.ep.airdate)).slice(0,6).forEach(ev => {
                         const dObj = new Date(ev.ep.airdate);
-                        $('dash-upcoming-list').innerHTML += `<div class="glass-card p-4 rounded-xl flex items-center gap-4 cursor-pointer flex-none w-64 hover:scale-[1.02] transition-transform" onclick="openShowDetail(${Number(ev.showId) || 0})"><div class="w-12 h-16 rounded overflow-hidden shrink-0"><img src="${safeImg(ev.img)}" alt="" loading="lazy" class="w-full h-full object-cover"></div><div class="flex-1 min-w-0"><h4 class="font-bold text-sm text-white truncate">${esc(ev.showName)}</h4><p class="text-[10px] text-gray-400 truncate mb-1">T${ev.ep.season}E${ev.ep.number}: ${esc(ev.ep.name)}</p><span class="text-[9px] bg-accent-purple/20 text-purple-300 border border-purple-500/30 font-bold px-2 py-0.5 rounded uppercase shadow-inner">${esc(dObj.toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' }))}</span></div></div>`;
+                        $('dash-upcoming-list').innerHTML += `<div class="glass-card p-4 rounded-xl flex items-center gap-4 cursor-pointer flex-none w-64 hover:scale-[1.02] transition-transform" onclick="openShowDetail(${Number(ev.showId) || 0})"><div class="w-12 h-16 rounded overflow-hidden shrink-0"><img src="${safeImg(ev.img)}" alt="" loading="lazy" class="w-full h-full object-cover"></div><div class="flex-1 min-w-0"><h4 translate="no" class="font-bold text-sm text-white truncate">${esc(ev.showName)}</h4><p class="text-[10px] text-gray-400 mb-1 min-w-0">T${ev.ep.season}E${ev.ep.number}: <span class="bt-episode-title">${esc(ev.ep.name)}</span></p><span class="text-[9px] bg-accent-purple/20 text-purple-300 border border-purple-500/30 font-bold px-2 py-0.5 rounded uppercase shadow-inner">${esc(dObj.toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' }))}</span></div></div>`;
                     });
+                    hydrateEpisodeTitles($('dash-upcoming-list'));
                 } else $('dash-upcoming-empty').classList.remove('hidden');
 
                 if(!hasCont) $('dash-continue-empty').classList.remove('hidden');
@@ -1137,7 +1449,7 @@
                 const pct = progress.pct;
                 const color = pct===100 ? 'bg-accent-emerald' : (pct>0 ? 'bg-accent-purple' : 'bg-blue-500');
                 const rating = Number(s.rating) > 0 ? `<span class="text-yellow-400 font-bold">★ ${esc(s.rating)}</span>` : '';
-                return `<div role="button" tabindex="0" aria-label="Abrir ${esc(s.name)}" class="glass-card rounded-2xl overflow-hidden cursor-pointer group flex flex-col relative" onclick="openShowDetail(${Number(s.showId) || 0})" onkeydown="if(event.key==='Enter')openShowDetail(${Number(s.showId) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(s.image)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute top-2 right-2 bg-black/80 text-white text-[9px] font-bold px-2 py-1 rounded uppercase backdrop-blur shadow">${esc(labels[s.status] || labels.planned)}</div></div><div class="h-1.5 w-full bg-dark-900"><div class="h-full ${color} transition-all" style="width:${pct}%"></div></div><div class="p-3 bg-dark-800/50"><h3 class="font-bold text-sm line-clamp-1">${esc(s.name)}</h3><div class="mt-1 flex justify-between text-[11px] text-gray-400"><span>${progress.watched}/${progress.total} EP</span><span>${rating} ${pct}%</span></div></div></div>`;
+                return `<div role="button" tabindex="0" aria-label="Abrir ${esc(s.name)}" class="glass-card rounded-2xl overflow-hidden cursor-pointer group flex flex-col relative" onclick="openShowDetail(${Number(s.showId) || 0})" onkeydown="if(event.key==='Enter')openShowDetail(${Number(s.showId) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(s.image)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute top-2 right-2 bg-black/80 text-white text-[9px] font-bold px-2 py-1 rounded uppercase backdrop-blur shadow">${esc(labels[s.status] || labels.planned)}</div></div><div class="h-1.5 w-full bg-dark-900"><div class="h-full ${color} transition-all" style="width:${pct}%"></div></div><div class="p-3 bg-dark-800/50"><h3 translate="no" class="font-bold text-sm line-clamp-1">${esc(s.name)}</h3><div class="mt-1 flex justify-between text-[11px] text-gray-400"><span>${progress.watched}/${progress.total} EP</span><span>${rating} ${pct}%</span></div></div></div>`;
             }).join('');
         }
 
@@ -1169,7 +1481,7 @@
                     $('discover-loading').classList.remove('hidden');
                     try { const res = await fetch('https://api.tvmaze.com/schedule?country=US'); const data = await res.json();
                         const showsMap = {}; data.forEach(item => { if(item.show?.image) showsMap[item.show.id] = item.show; });
-                        $('discover-grid').innerHTML = Object.values(showsMap).slice(0, 12).map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group relative hover:scale-[1.03] transition-transform flex-none w-44" onclick="openShowDetail(${Number(show.id) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(show.image?.medium)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${esc(show.rating?.average ?? '-')}</span></div></div><div class="p-3 bg-dark-800/80"><h3 class="font-bold text-sm line-clamp-1">${esc(show.name)}</h3></div></div>`).join('');
+                        $('discover-grid').innerHTML = Object.values(showsMap).slice(0, 12).map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group relative hover:scale-[1.03] transition-transform flex-none w-44" onclick="openShowDetail(${Number(show.id) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(show.image?.medium)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${esc(show.rating?.average ?? '-')}</span></div></div><div class="p-3 bg-dark-800/80"><h3 translate="no" class="font-bold text-sm line-clamp-1">${esc(show.name)}</h3></div></div>`).join('');
                         $('discover-loading').classList.add('hidden'); $('discover-grid').classList.remove('hidden');
                     } catch(e) {}
                 }
@@ -1255,7 +1567,7 @@
         $('search-page-input').addEventListener('keyup', (e) => { if(e.key === 'Enter') $('search-page-input').blur(); });
 
         function renderSearchResults(showsData) {
-            $('search-results').innerHTML = showsData.map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(show.id) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(show.image?.medium)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${esc(show.rating?.average ?? '-')}</span></div></div><div class="p-3 bg-dark-800/80"><h3 class="font-bold text-sm line-clamp-1">${esc(show.name)}</h3><span class="text-[9px] font-bold text-gray-400 uppercase">${esc(show.status || '')}</span></div></div>`).join('');
+            $('search-results').innerHTML = showsData.map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(show.id) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(show.image?.medium)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${esc(show.rating?.average ?? '-')}</span></div></div><div class="p-3 bg-dark-800/80"><h3 translate="no" class="font-bold text-sm line-clamp-1">${esc(show.name)}</h3><span class="text-[9px] font-bold text-gray-400 uppercase">${esc(show.status || '')}</span></div></div>`).join('');
         }
         renderGenreChips(); $('search-input').addEventListener('input', performSearch); $('filter-status').addEventListener('change', performSearch); $('filter-type').addEventListener('change', performSearch); $('search-clear').addEventListener('click', () => { $('search-input').value = ''; performSearch(); });
 
@@ -1306,7 +1618,7 @@
                 const isTracked = trackedShows[apiData.id] !== undefined; const img = apiData.image?.original || apiData.image?.medium || '';
 
                 const safeHero = core.safeUrl(img, ''); $('detail-hero-img').style.backgroundImage = safeHero ? `url("${safeHero.replace(/\\/g, '\\\\').replace(/"/g, '%22')}")` : ''; $('detail-poster').src = core.safeUrl(apiData.image?.medium, 'https://placehold.co/210x295');
-                $('detail-title').textContent = apiData.name; $('detail-summary').innerHTML = sanitizeSummary(apiData.summary || 'Sin sinopsis.');
+                $('detail-title').textContent = apiData.name; setSummaryContent('detail', apiData.summary || 'Sin sinopsis.');
                 $('detail-status').textContent = apiData.status; $('detail-runtime-val').textContent = apiData.averageRuntime || apiData.runtime || 0;
                 $('detail-genres').innerHTML = (apiData.genres||[]).map(g=>`<span class="px-3 py-1 border border-white/20 bg-dark-900/50 rounded-full text-xs font-bold shadow-inner">${esc(g)}</span>`).join('');
 
@@ -1370,7 +1682,7 @@
 
                         row.innerHTML = `
                             <div class="relative aspect-video bg-dark-900 border-b border-white/5"><img src="${safeImg(ep.image?.medium || apiData.image?.medium, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" loading="lazy" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent opacity-50 group-hover:opacity-20 transition-opacity"></div><div class="absolute top-2 left-2 bg-accent-purple/90 text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg backdrop-blur">T${String(ep.season).padStart(2,'0')}E${String(ep.number).padStart(2,'0')} <span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">• #${ep.globalNumber||'?'}</span></div>${count>0?`<div class="absolute top-2 right-2 bg-accent-emerald text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-lg">${count}x</div>`:''}</div>
-                            <div class="p-3 flex-1 flex flex-col pointer-events-none"><h4 class="font-bold text-xs line-clamp-2 mb-1 group-hover:text-accent-emerald transition-colors">${esc(ep.name)}</h4><p class="text-[9px] text-gray-400 font-bold uppercase mb-2">${ep.airdate ? new Date(ep.airdate).toLocaleDateString('es-ES') : 'Por anunciar'}</p></div>
+                            <div class="p-3 flex-1 flex flex-col pointer-events-none"><h4 class="bt-episode-title font-bold text-xs line-clamp-2 mb-1 group-hover:text-accent-emerald transition-colors">${esc(ep.name)}</h4><p class="text-[9px] text-gray-400 font-bold uppercase mb-2">${ep.airdate ? new Date(ep.airdate).toLocaleDateString('es-ES') : 'Por anunciar'}</p></div>
                             <div class="mt-auto flex items-center justify-between border-t border-white/10 p-2 bg-dark-900/80" onclick="event.stopPropagation()">
                                 ${isTracked && isAired ? `<div class="flex items-center gap-1"><button onclick="updateEp('${apiData.id}', '${epId}', -1)" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs font-bold text-gray-300">-</button><span class="text-xs font-bold w-5 text-center">${count}</span><button onclick="updateEp('${apiData.id}', '${epId}', 1)" class="w-7 h-7 rounded-lg bg-accent-purple/20 hover:bg-accent-purple text-purple-300 hover:text-white flex items-center justify-center text-xs font-bold transition-colors">+</button></div>` : '<span class="text-[10px] text-gray-500 font-bold">No emitido</span>'}
                             </div>`;
@@ -1379,14 +1691,15 @@
                     block.appendChild(head); block.appendChild(list); sCont.appendChild(block);
                 });
 
-                renderDetailProgressUI(); setupShowCommunity(apiData.id);
+                hydrateEpisodeTitles(sCont); renderDetailProgressUI(); setupShowCommunity(apiData.id);
             } catch(e) { showToast("Error al cargar la serie", "error"); closeDetailView(); }
         };
 
         window.closeDetailView = () => {
             detailLoadToken++; showCommunityToken++;
             $('view-detail').classList.add('translate-x-full');
-            currentDetailShowId = null; currentDetailApiData = null;
+            currentDetailShowId = null; currentDetailApiData = null; currentModalEpId = null;
+            $('ep-modal').classList.add('translate-y-full');
             if(unsubscribeShowComm) unsubscribeShowComm();
             unsubscribeShowComm = null;
             persistNavState();
@@ -1547,7 +1860,7 @@
                 const comments = []; snapshot.forEach(d => comments.push(d.data()));
                 comments.sort((a,b) => new Date(b.date) - new Date(a.date));
                 if(comments.length === 0) { list.innerHTML = `<p class="text-center text-gray-500 text-sm my-10">Sé el primero en comentar.</p>`; return; }
-                list.innerHTML = comments.map(c => `<div class="flex gap-3 bg-dark-900/60 p-3 rounded-xl border border-white/5"><div class="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-dark-800">${getAvatarHTML(c.userPhoto, c.userName)}</div><div class="flex-1 min-w-0"><div class="flex justify-between items-center mb-1"><h5 class="font-bold text-xs text-purple-300 truncate">${esc(c.userName)}</h5><span class="text-[9px] text-gray-500">${new Date(c.date).toLocaleDateString('es-ES')}</span></div><p class="text-xs text-gray-200 leading-relaxed">${esc(c.text)}</p></div></div>`).join('');
+                list.innerHTML = comments.map(c => `<div class="flex gap-3 bg-dark-900/60 p-3 rounded-xl border border-white/5"><div class="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-dark-800">${getAvatarHTML(c.userPhoto, c.userName)}</div><div class="flex-1 min-w-0"><div class="flex justify-between items-center mb-1"><h5 translate="no" class="font-bold text-xs text-purple-300 truncate">${esc(c.userName)}</h5><span class="text-[9px] text-gray-500">${new Date(c.date).toLocaleDateString('es-ES')}</span></div><p class="text-xs text-gray-200 leading-relaxed">${esc(c.text)}</p></div></div>`).join('');
             });
 
             getDoc(doc(db, 'artifacts', firebaseConfig.appId, 'public', 'data', `shows_comm_global`, showId.toString())).then(docSnap => {
@@ -1651,17 +1964,19 @@
                 const topSimilar = scored.slice(0, 10).map(item => item.show);
 
                 loading.classList.add('hidden'); grid.classList.remove('hidden');
-                grid.innerHTML = topSimilar.map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(show.id) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(show.image?.medium)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${esc(show.rating?.average ?? '-')}</span></div></div><div class="p-3 bg-dark-800/80"><h3 class="font-bold text-sm line-clamp-1">${esc(show.name)}</h3></div></div>`).join('');
+                grid.innerHTML = topSimilar.map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(show.id) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(show.image?.medium)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${esc(show.rating?.average ?? '-')}</span></div></div><div class="p-3 bg-dark-800/80"><h3 translate="no" class="font-bold text-sm line-clamp-1">${esc(show.name)}</h3></div></div>`).join('');
             } catch(e) { loading.classList.add('hidden'); }
         }
 
         // --- Episode Modal ---
         window.openEpisodeModal = async (epId) => {
             const myToken = ++episodeLoadToken;
-            currentModalEpId = epId; const ep = currentDetailEpisodesData.find(e => e.id.toString() === epId); if(!ep) return;
+            const ep = currentDetailEpisodesData.find(e => e.id.toString() === epId); if(!ep) return;
+            currentModalEpId = epId; persistNavState();
             const modal = $('ep-modal'); modal.classList.remove('translate-y-full');
 
-            $('ep-modal-title').textContent = ep.name; $('ep-modal-summary').innerHTML = sanitizeSummary(ep.summary || 'Sin sinopsis.');
+            const epTitle = $('ep-modal-title'); epTitle.dataset.btOriginalTitle = ep.name; epTitle.textContent = ep.name; translateEpisodeTitleElement(epTitle);
+            setSummaryContent('episode', ep.summary || 'Sin sinopsis.');
             $('ep-modal-badge').textContent = `Temporada ${ep.season} • Episodio ${ep.number} (#${ep.globalNumber||'?'})`;
             $('ep-modal-img').src = core.safeUrl(ep.image?.original || ep.image?.medium || currentDetailApiData?.image?.original || currentDetailApiData?.image?.medium, '');
 
@@ -1678,7 +1993,7 @@
                 const list = $('ep-modal-comments-list'); const comments = []; snap.forEach(d => comments.push(d.data()));
                 comments.sort((a,b) => new Date(b.date) - new Date(a.date));
                 if(comments.length === 0) { list.innerHTML = `<p class="text-center text-gray-500 text-sm my-10">Sé el primero en comentar este episodio.</p>`; return; }
-                list.innerHTML = comments.map(c => `<div class="flex gap-3 bg-dark-900/60 p-3 rounded-xl border border-white/5"><div class="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-dark-800">${getAvatarHTML(c.userPhoto, c.userName)}</div><div class="flex-1 min-w-0"><div class="flex justify-between items-center mb-1"><h5 class="font-bold text-xs text-purple-300 truncate">${esc(c.userName)}</h5><span class="text-[9px] text-gray-500">${new Date(c.date).toLocaleDateString('es-ES')}</span></div><p class="text-xs text-gray-200 leading-relaxed">${esc(c.text)}</p></div></div>`).join('');
+                list.innerHTML = comments.map(c => `<div class="flex gap-3 bg-dark-900/60 p-3 rounded-xl border border-white/5"><div class="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-dark-800">${getAvatarHTML(c.userPhoto, c.userName)}</div><div class="flex-1 min-w-0"><div class="flex justify-between items-center mb-1"><h5 translate="no" class="font-bold text-xs text-purple-300 truncate">${esc(c.userName)}</h5><span class="text-[9px] text-gray-500">${new Date(c.date).toLocaleDateString('es-ES')}</span></div><p class="text-xs text-gray-200 leading-relaxed">${esc(c.text)}</p></div></div>`).join('');
             });
 
             const rDocRef = doc(db, 'artifacts', firebaseConfig.appId, 'public', 'data', `shows_comm_${currentDetailShowId}_ratings`, epId.toString());
@@ -1739,7 +2054,7 @@
             episodeLoadToken++;
             $('ep-modal').classList.add('translate-y-full');
             if(unsubscribeCurrentEpComm) unsubscribeCurrentEpComm();
-            unsubscribeCurrentEpComm = null; currentModalEpId = null;
+            unsubscribeCurrentEpComm = null; currentModalEpId = null; persistNavState();
         };
         window.postEpisodeComment = async () => {
             if(!user || !currentModalEpId) return; const input = $('ep-modal-comment-input'); const txt = input.value.trim(); if(!txt) return;
@@ -1761,7 +2076,7 @@
             const fList = Object.values(followingUsers);
             if(fList.length === 0) { fGrid.innerHTML = `<p class="text-gray-500 text-sm col-span-full">No sigues a nadie todavía. ¡Usa el buscador para encontrar amigos!</p>`; }
             else {
-                fGrid.innerHTML = fList.map(u => `<div class="glass-card p-4 rounded-2xl flex items-center gap-4 cursor-pointer hover:scale-[1.02] transition-transform group" onclick="openPublicProfile(decodeURIComponent('${encodeURIComponent(u.uid || '')}'))"><div class="w-14 h-14 rounded-full overflow-hidden bg-dark-800 shrink-0 border border-white/10 group-hover:border-rose-400 transition-colors">${getAvatarHTML(u.photoURL, u.displayName)}</div><div class="flex-1 min-w-0"><h4 class="font-bold text-base truncate">${esc(u.displayName)}</h4><p class="text-xs text-accent-emerald">Siguiendo</p></div></div>`).join('');
+                fGrid.innerHTML = fList.map(u => `<div class="glass-card p-4 rounded-2xl flex items-center gap-4 cursor-pointer hover:scale-[1.02] transition-transform group" onclick="openPublicProfile(decodeURIComponent('${encodeURIComponent(u.uid || '')}'))"><div class="w-14 h-14 rounded-full overflow-hidden bg-dark-800 shrink-0 border border-white/10 group-hover:border-rose-400 transition-colors">${getAvatarHTML(u.photoURL, u.displayName)}</div><div class="flex-1 min-w-0"><h4 translate="no" class="font-bold text-base truncate">${esc(u.displayName)}</h4><p class="text-xs text-accent-emerald">Siguiendo</p></div></div>`).join('');
             }
             fetchPublicUsers();
         }
@@ -1787,7 +2102,7 @@
             setCommTab('search');
             const matches = allPublicUsers.filter(u => u.displayName?.toLowerCase().includes(q));
             if(matches.length === 0) { sGrid.innerHTML = `<p class="text-gray-500 text-sm col-span-full">No se encontraron usuarios.</p>`; return; }
-            sGrid.innerHTML = matches.map(u => `<div class="glass-card p-4 rounded-2xl flex items-center gap-4 cursor-pointer hover:scale-[1.02] transition-transform group" onclick="openPublicProfile(decodeURIComponent('${encodeURIComponent(u.uid || '')}'))"><div class="w-14 h-14 rounded-full overflow-hidden bg-dark-800 shrink-0 border border-white/10 group-hover:border-blue-400 transition-colors">${getAvatarHTML(u.photoURL, u.displayName)}</div><div class="flex-1 min-w-0"><h4 class="font-bold text-base truncate">${esc(u.displayName)}</h4><p class="text-xs text-blue-400">Ver perfil</p></div></div>`).join('');
+            sGrid.innerHTML = matches.map(u => `<div class="glass-card p-4 rounded-2xl flex items-center gap-4 cursor-pointer hover:scale-[1.02] transition-transform group" onclick="openPublicProfile(decodeURIComponent('${encodeURIComponent(u.uid || '')}'))"><div class="w-14 h-14 rounded-full overflow-hidden bg-dark-800 shrink-0 border border-white/10 group-hover:border-blue-400 transition-colors">${getAvatarHTML(u.photoURL, u.displayName)}</div><div class="flex-1 min-w-0"><h4 translate="no" class="font-bold text-base truncate">${esc(u.displayName)}</h4><p class="text-xs text-blue-400">Ver perfil</p></div></div>`).join('');
         });
 
         window.setCommTab = (t, opts = {}) => {
@@ -1808,6 +2123,8 @@
         };
 
         window.openPublicProfile = async (uid) => {
+            if (!uid) return;
+            currentPublicProfileUid = String(uid); persistNavState();
             const myToken = ++publicProfileToken;
             $('view-public-profile').classList.remove('translate-x-full');
             $('pub-profile-content').classList.add('hidden'); $('pub-profile-loading').classList.remove('hidden');
@@ -1860,14 +2177,14 @@
                         const map = s.episodesWatched || {}; const wCount = Object.keys(map).filter(k=>map[k]>0).length;
                         const tot = s.totalEpisodes || 1; const pct = Math.min(Math.round((wCount/tot)*100), 100);
                         const isMineTracked = trackedShows[s.showId] !== undefined;
-                        grid.innerHTML += `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group flex flex-col relative" onclick="openShowDetail(${Number(s.showId) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(s.image)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-dark-900/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">${isMineTracked ? '<span class="bg-accent-emerald text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1"><i class="ph-bold ph-eye"></i> Ver mi progreso</span>' : '<span class="bg-accent-purple text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1"><i class="ph-bold ph-plus"></i> Añadir Serie</span>'}</div></div><div class="h-1.5 w-full bg-dark-900"><div class="h-full bg-accent-purple" style="width:${pct}%"></div></div><div class="p-3 bg-dark-800/50"><h3 class="font-bold text-sm line-clamp-1">${esc(s.name)}</h3><span class="text-[10px] text-gray-400">${pct}% completado por ${esc(uData.displayName)}</span></div></div>`;
+                        grid.innerHTML += `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group flex flex-col relative" onclick="openShowDetail(${Number(s.showId) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(s.image)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-dark-900/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">${isMineTracked ? '<span class="bg-accent-emerald text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1"><i class="ph-bold ph-eye"></i> Ver mi progreso</span>' : '<span class="bg-accent-purple text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1"><i class="ph-bold ph-plus"></i> Añadir Serie</span>'}</div></div><div class="h-1.5 w-full bg-dark-900"><div class="h-full bg-accent-purple" style="width:${pct}%"></div></div><div class="p-3 bg-dark-800/50"><h3 translate="no" class="font-bold text-sm line-clamp-1">${esc(s.name)}</h3><span class="text-[10px] text-gray-400">${pct}% completado por ${esc(uData.displayName)}</span></div></div>`;
                     });
                 }
                 $('pub-profile-loading').classList.add('hidden'); $('pub-profile-content').classList.remove('hidden');
             } catch(e) { $('pub-profile-loading').classList.add('hidden'); }
         };
 
-        window.closePublicProfile = () => { publicProfileToken++; $('view-public-profile').classList.add('translate-x-full'); };
+        window.closePublicProfile = () => { publicProfileToken++; currentPublicProfileUid = null; $('view-public-profile').classList.add('translate-x-full'); persistNavState(); };
 
         init();
     </script>
