@@ -407,7 +407,7 @@
                             <button type="button" onclick="exportBackup()" class="bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-5 py-3 rounded-xl font-bold text-sm transition"><i class="ph-bold ph-download-simple"></i> Exportar copia</button>
                             <label class="relative bg-white/10 hover:bg-white/20 transition-all rounded-xl px-5 py-3 border border-white/20 cursor-pointer text-sm font-bold text-white"><i class="ph-bold ph-upload-simple"></i> Importar copia<input type="file" id="backup-import-input" accept="application/json,.json" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleImportBackup(event)"></label>
                         </div>
-                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v5 · 11 dic 2026</span></p>
+                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v6 · 11 dic 2026</span></p>
                         <p class="text-xs text-gray-500 mt-1">Si tu móvil muestra una versión anterior, cierra la app del todo y vuelve a abrirla con conexión: se actualiza sola al arrancar.</p>
                     </div>
 
@@ -1600,9 +1600,10 @@
             if (supersededPairs.length) {
                 await Promise.all(supersededPairs.map(pair => migrateCustomEpisodeRating(pair)));
             }
-            // Ronda 5: si una serie terminada (o sin comenzar pero con
-            // progreso) tiene episodios nuevos emitidos sin ver, vuelve a
-            // «viendo» en la misma escritura. Las abandonadas no se tocan.
+            // Ronda 6: si una serie terminada tiene episodios ya emitidos
+            // sin ver (nuevos o de antes), no está terminada y vuelve a
+            // «viendo» en la misma escritura. Las abandonadas no se tocan
+            // y los episodios futuros no cuentan como sin ver.
             const now = new Date();
             const fresh = core.findNewAiredEpisodes(
                 Array.isArray(opts.previousAiredIds) ? opts.previousAiredIds : null,
@@ -1641,7 +1642,14 @@
                 const shows = (opts.onlyShowId
                     ? [trackedShows[String(opts.onlyShowId)]].filter(Boolean)
                     : Object.values(trackedShows))
-                    .filter(s => s && core.shouldRefreshShow(state[String(s.showId)]?.at, now, force));
+                    // Ronda 6: la primera vez con esta versión se revisan
+                    // todas las terminadas aunque su última comprobación
+                    // sea reciente (needsCompletedAudit), para corregir
+                    // nada más entrar las que tenían emitidos sin ver.
+                    .filter(s => s && core.shouldRefreshShow(state[String(s.showId)]?.at, now, force, {
+                        status: s.status,
+                        stateEntry: state[String(s.showId)]
+                    }));
                 if (shows.length === 0) {
                     if (force) showToast('Datos ya actualizados hace poco', 'info');
                     return;
@@ -1654,6 +1662,7 @@
                     const dbShow = shows[index];
                     if (!user || user.uid !== uid) return;
                     const previous = state[String(dbShow.showId)];
+                    const wasCompleted = dbShow.status === 'completed';
                     const result = await refreshOneShow(dbShow, {
                         force,
                         previousAiredIds: previous && Array.isArray(previous.airedIds) ? previous.airedIds : null
@@ -1664,7 +1673,13 @@
                         if (result.statusDecision && result.statusDecision.changed) backToWatching.push(dbShow.name);
                         state[String(dbShow.showId)] = {
                             at: Date.now(),
-                            airedIds: result.mergedEpisodes.filter(ep => core.isAiredEpisode(ep)).map(ep => String(ep.id))
+                            airedIds: result.mergedEpisodes.filter(ep => core.isAiredEpisode(ep)).map(ep => String(ep.id)),
+                            // Solo se da por auditada si era terminada al
+                            // comprobarla; si pasa a terminada más adelante,
+                            // la auditoría v6 sigue pendiente para ella.
+                            completedAudit: wasCompleted
+                                ? core.COMPLETED_AUDIT_VERSION
+                                : (previous && previous.completedAudit) || undefined
                         };
                         // Guardar el estado cada 10 series, no en cada una:
                         // serializarlo entero en localStorage por serie era
@@ -1685,11 +1700,8 @@
                 } else if (force) {
                     showToast(checked > 0 ? 'Datos actualizados' : 'No se pudo contactar con TVMaze', checked > 0 ? 'success' : 'error');
                 }
-                if (backToWatching.length === 1) {
-                    showToast(`«${backToWatching[0]}» vuelve a estar en «Viendo» por los episodios nuevos`, 'success');
-                } else if (backToWatching.length > 1) {
-                    showToast(`${backToWatching.length} series vuelven a estar en «Viendo» por episodios nuevos`, 'success');
-                }
+                const backMessage = core.backToWatchingMessage(backToWatching);
+                if (backMessage) showToast(backMessage, 'success');
                 // Un solo re-render agrupado al terminar. Antes, además de
                 // los snapshots por serie, se reabría el detalle entero
                 // (perdiendo scroll y re-traduciendo) aunque la
@@ -2205,10 +2217,12 @@
                 currentDetailEpisodesData = core.mergeEpisodes(apiData._embedded.episodes, trackedForDetail?.customEpisodes);
                 let gCount = 1; currentDetailEpisodesData.forEach(ep => { if (ep.season > 0 && ep.number !== null && ep.airdate) ep.globalNumber = gCount++; });
                 if (trackedForDetail) {
-                    // Al abrir la ficha se corrige el total guardado y el
-                    // estado si hay episodios nuevos, pero solo si algo
-                    // cambia: antes se lanzaba la actualización en cada
-                    // apertura, con su escritura y su re-render.
+                    // Al abrir la ficha se corrige el total guardado y, si
+                    // está terminada con emitidos sin ver, el estado pasa
+                    // a «viendo» en el sitio (sin reabrir ni perder el
+                    // scroll). Solo si algo cambia: antes se lanzaba la
+                    // actualización en cada apertura, con su escritura y
+                    // su re-render.
                     const preview = core.computeShowRefresh(trackedForDetail, apiData, trackedForDetail.customEpisodes);
                     const previewDecision = core.decideShowStatusAfterRefresh({
                         status: trackedForDetail.status,
@@ -2223,7 +2237,7 @@
                                 && String(currentDetailShowId) === String(trackedForDetail.showId)) {
                                 const select = $('detail-status-select');
                                 if (select) select.value = trackedForDetail.status || 'planned';
-                                showToast(`«${trackedForDetail.name}» vuelve a estar en «Viendo» por los episodios nuevos`, 'success');
+                                showToast(core.backToWatchingMessage([trackedForDetail.name]), 'success');
                                 queueUiRefresh(300);
                             }
                         }).catch(() => {});
