@@ -1,8 +1,9 @@
 {
   "name": "BingeTracker",
   "short_name": "BingeTracker",
-  "start_url": "/BingeTracker/bingetracker.html",
-  "scope": "/BingeTracker/",
+  "id": "./index.html",
+  "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#0B0F19",
   "theme_color": "#0B0F19",
@@ -10,13 +11,13 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/BingeTracker/BingeTracker.png",
+      "src": "./BingeTracker.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/BingeTracker/BingeTracker.png",
+      "src": "./BingeTracker.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
