@@ -10,7 +10,7 @@
     <meta name="theme-color" content="#0B0F19">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="apple-touch-icon" href="BingeTracker.png">
 
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
@@ -73,6 +73,8 @@
         .goog-te-gadget .goog-te-combo { margin: 0; }
 
         #custom-bg { background-size: cover; background-position: center; opacity: 1; z-index: -1; mix-blend-mode: color-dodge; }
+        :focus-visible { outline: 3px solid #10B981; outline-offset: 3px; }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
     </style>
 </head>
 <body class="antialiased selection:bg-accent-purple selection:text-white relative">
@@ -94,7 +96,20 @@
         </div>
     </div>
 
-    <div id="toast-container" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-[160] flex flex-col gap-2 pointer-events-none"></div>
+    <div id="backup-modal" class="fixed inset-0 z-[155] bg-dark-900/80 backdrop-blur-sm flex items-center justify-center hidden" role="dialog" aria-modal="true" aria-labelledby="backup-modal-title">
+        <div class="glass-card p-6 rounded-2xl w-[90%] max-w-md">
+            <h3 class="text-xl font-bold mb-2 text-white" id="backup-modal-title">Importar copia de seguridad</h3>
+            <p class="text-gray-300 mb-3 text-sm leading-relaxed" id="backup-modal-message"></p>
+            <p class="text-gray-400 mb-6 text-sm leading-relaxed"><strong class="text-white">Fusionar</strong> añade y actualiza las series de la copia sin borrar las demás. <strong class="text-red-300">Sobrescribir</strong> borra de tu biblioteca las series que no estén en la copia.</p>
+            <div class="flex flex-wrap justify-end gap-3">
+                <button type="button" id="backup-btn-cancel" onclick="closeBackupModal()" class="px-4 py-2 rounded-xl text-gray-300 hover:bg-white/10 transition text-sm font-medium">Cancelar</button>
+                <button type="button" id="backup-btn-overwrite" onclick="confirmImportBackup('overwrite')" class="px-4 py-2 rounded-xl bg-red-500/20 border border-red-500/40 text-red-200 font-medium hover:bg-red-500/40 transition text-sm">Sobrescribir</button>
+                <button type="button" id="backup-btn-merge" onclick="confirmImportBackup('merge')" class="px-5 py-2 rounded-xl bg-accent-purple text-white font-medium hover:bg-purple-500 transition shadow-lg shadow-purple-500/20 text-sm">Fusionar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" aria-live="polite" aria-atomic="false" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-[160] flex flex-col gap-2 pointer-events-none"></div>
 
     <!-- Auth Screens -->
     <div id="init-screen" class="fixed inset-0 z-[100] bg-dark-900 flex flex-col items-center justify-center transition-opacity duration-500">
@@ -124,19 +139,19 @@
         <nav class="glass-panel fixed bottom-0 w-full md:w-24 md:h-screen md:left-0 md:top-0 z-40 flex md:flex-col items-center justify-around md:justify-start md:pt-8 md:gap-6 pb-safe pt-2 md:pb-8 border-t md:border-t-0 md:border-r border-white/10 bg-dark-900/80">
             <div class="hidden md:flex flex-col items-center mb-4"><img src="BingeTracker.png" alt="Logo" class="w-10 h-10 rounded-xl object-cover border border-white/10 shadow"></div>
 
-            <button onclick="switchView('dashboard')" id="nav-dashboard" class="nav-btn flex flex-col items-center gap-1 p-2 md:p-3 text-gray-400 hover:text-white group active">
+            <button type="button" aria-label="Inicio" onclick="switchView('dashboard')" id="nav-dashboard" class="nav-btn flex flex-col items-center gap-1 p-2 md:p-3 text-gray-400 hover:text-white group active">
                 <i class="ph ph-house text-2xl group-[.active]:text-accent-emerald group-[.active]:ph-fill transition-all"></i><span class="text-[10px] font-medium uppercase group-[.active]:text-white">Inicio</span>
             </button>
-            <button onclick="switchView('library')" id="nav-library" class="nav-btn flex flex-col items-center gap-1 p-2 md:p-3 text-gray-400 hover:text-white group">
+            <button type="button" aria-label="Librería" onclick="switchView('library')" id="nav-library" class="nav-btn flex flex-col items-center gap-1 p-2 md:p-3 text-gray-400 hover:text-white group">
                 <i class="ph ph-books text-2xl group-[.active]:text-accent-purple group-[.active]:ph-fill transition-all"></i><span class="text-[10px] font-medium uppercase group-[.active]:text-white">Librería</span>
             </button>
-            <button onclick="switchView('search')" id="nav-search" class="nav-btn flex flex-col items-center gap-1 p-2 md:p-3 text-gray-400 hover:text-white group">
+            <button type="button" aria-label="Buscar" onclick="switchView('search')" id="nav-search" class="nav-btn flex flex-col items-center gap-1 p-2 md:p-3 text-gray-400 hover:text-white group">
                 <i class="ph ph-magnifying-glass text-2xl group-[.active]:text-blue-400 group-[.active]:ph-fill transition-all"></i><span class="text-[10px] font-medium uppercase group-[.active]:text-white">Buscar</span>
             </button>
-            <button onclick="switchView('community')" id="nav-community" class="nav-btn flex flex-col items-center gap-1 p-2 md:p-3 text-gray-400 hover:text-white group">
+            <button type="button" aria-label="Comunidad" onclick="switchView('community')" id="nav-community" class="nav-btn flex flex-col items-center gap-1 p-2 md:p-3 text-gray-400 hover:text-white group">
                 <i class="ph ph-users text-2xl group-[.active]:text-rose-400 group-[.active]:ph-fill transition-all"></i><span class="text-[10px] font-medium uppercase group-[.active]:text-white">Comunidad</span>
             </button>
-            <button onclick="switchView('profile')" id="nav-profile" class="nav-btn flex flex-col items-center gap-1 p-2 md:p-3 text-gray-400 hover:text-white group">
+            <button type="button" aria-label="Perfil" onclick="switchView('profile')" id="nav-profile" class="nav-btn flex flex-col items-center gap-1 p-2 md:p-3 text-gray-400 hover:text-white group">
                 <i class="ph ph-user text-2xl group-[.active]:text-blue-400 group-[.active]:ph-fill transition-all"></i><span class="text-[10px] font-medium uppercase group-[.active]:text-white">Perfil</span>
             </button>
 
@@ -197,8 +212,23 @@
                         <button onclick="setLibraryFilter('completed')" class="tab-btn text-gray-400 hover:text-white hover:bg-white/5 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap" data-status="completed">Terminadas</button>
                         <button onclick="setLibraryFilter('dropped')" class="tab-btn text-gray-400 hover:text-white hover:bg-white/5 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap" data-status="dropped">Abandonadas</button>
                     </div>
+                    <div class="flex flex-col sm:flex-row gap-3 mt-5">
+                        <div class="relative flex-1">
+                            <i class="ph ph-magnifying-glass absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-lg"></i>
+                            <label class="sr-only" for="library-search">Buscar en tu biblioteca</label>
+                            <input type="search" id="library-search" placeholder="Buscar en tu biblioteca..." class="w-full bg-dark-800/80 border border-white/10 focus:border-accent-purple rounded-2xl py-3 pl-11 pr-4 text-white outline-none">
+                        </div>
+                        <label class="sr-only" for="library-sort">Ordenar biblioteca</label>
+                        <select id="library-sort" class="bg-dark-800/80 border border-white/10 rounded-2xl px-4 py-3 text-white text-sm outline-none cursor-pointer">
+                            <option value="name">Orden: nombre</option>
+                            <option value="progress">Orden: progreso</option>
+                            <option value="rating">Orden: tu nota</option>
+                            <option value="episodes">Orden: episodios vistos</option>
+                        </select>
+                    </div>
+                    <p id="library-count" class="text-xs text-gray-400 mt-3" aria-live="polite"></p>
                 </header>
-                <div id="library-empty" class="hidden flex-col items-center justify-center py-20 text-center"><i class="ph-duotone ph-popcorn text-6xl text-gray-600 mb-4"></i><p class="text-gray-400 text-sm">Vacío. No hay series aquí.</p></div>
+                <div id="library-empty" class="hidden flex-col items-center justify-center py-20 text-center"><i class="ph-duotone ph-popcorn text-6xl text-gray-600 mb-4"></i><p id="library-empty-text" class="text-gray-400 text-sm mb-5">Vacío. No hay series aquí.</p><button type="button" id="library-empty-btn" onclick="libraryEmptyAction()" class="bg-accent-purple text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-purple-500 transition">Buscar series</button></div>
                 <div id="library-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 md:gap-6 mt-4"></div>
             </section>
 
@@ -209,7 +239,7 @@
                     <div class="relative w-full">
                         <i class="ph ph-magnifying-glass absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl"></i>
                         <input type="text" id="search-input" placeholder="Buscar título de la serie..." class="w-full bg-dark-800/80 border border-white/10 focus:border-blue-400 rounded-2xl py-4 pl-12 pr-12 text-white outline-none text-lg">
-                        <button id="search-clear" class="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-white hidden"><i class="ph-fill ph-x-circle text-xl"></i></button>
+                        <button type="button" aria-label="Limpiar búsqueda" id="search-clear" class="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-white hidden"><i class="ph-fill ph-x-circle text-xl"></i></button>
                     </div>
                     <div class="flex flex-col md:flex-row gap-4 w-full">
                         <select id="filter-status" class="flex-1 bg-dark-800/80 border border-white/10 rounded-xl px-4 py-3 text-white text-sm outline-none appearance-none cursor-pointer"><option value="">Estado</option><option value="Running">En Emisión</option><option value="Ended">Terminada</option></select>
@@ -231,7 +261,7 @@
                 <div id="search-results" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"></div>
 
                 <div id="search-pagination" class="hidden justify-center items-center gap-4 mt-10 mb-8 w-full">
-                    <button id="btn-prev-page" class="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex justify-center items-center disabled:opacity-30 transition"><i class="ph-bold ph-caret-left text-xl"></i></button>
+                    <button type="button" aria-label="Página anterior" id="btn-prev-page" class="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex justify-center items-center disabled:opacity-30 transition"><i class="ph-bold ph-caret-left text-xl"></i></button>
 
                     <div class="flex items-center gap-2">
                         <span class="text-sm text-gray-400 font-bold uppercase">Pág</span>
@@ -239,7 +269,7 @@
                         <span id="search-page-total" class="text-gray-400 text-sm font-bold hidden"></span>
                     </div>
 
-                    <button id="btn-next-page" class="w-12 h-12 rounded-full bg-blue-500/20 text-blue-400 hover:bg-blue-500/40 flex justify-center items-center disabled:opacity-30 transition"><i class="ph-bold ph-caret-right text-xl"></i></button>
+                    <button type="button" aria-label="Página siguiente" id="btn-next-page" class="w-12 h-12 rounded-full bg-blue-500/20 text-blue-400 hover:bg-blue-500/40 flex justify-center items-center disabled:opacity-30 transition"><i class="ph-bold ph-caret-right text-xl"></i></button>
                 </div>
             </section>
 
@@ -305,6 +335,18 @@
                         <div id="google_translate_element" class="bg-dark-800/50 p-4 rounded-xl border border-white/10 inline-block"></div>
                     </div>
 
+                    <!-- Copia de seguridad y versión -->
+                    <div class="glass-card p-6 rounded-2xl">
+                        <div class="flex items-center gap-3 mb-3"><i class="ph-fill ph-floppy-disk text-2xl text-accent-emerald"></i><h2 class="text-xl font-bold">Copia de seguridad</h2></div>
+                        <p class="text-sm text-gray-400 mb-4">Exporta tu biblioteca (series, progreso, notas, fondo e historial) a un archivo JSON, o importa una copia anterior. Al importar podrás fusionarla con lo que tienes o sobrescribirlo, con aviso antes de borrar nada.</p>
+                        <div class="flex flex-wrap gap-3">
+                            <button type="button" onclick="exportBackup()" class="bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-5 py-3 rounded-xl font-bold text-sm transition"><i class="ph-bold ph-download-simple"></i> Exportar copia</button>
+                            <label class="relative bg-white/10 hover:bg-white/20 transition-all rounded-xl px-5 py-3 border border-white/20 cursor-pointer text-sm font-bold text-white"><i class="ph-bold ph-upload-simple"></i> Importar copia<input type="file" id="backup-import-input" accept="application/json,.json" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleImportBackup(event)"></label>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v1 · 11 dic 2026</span></p>
+                        <p class="text-xs text-gray-500 mt-1">Si tu móvil muestra una versión anterior, cierra la app del todo y vuelve a abrirla con conexión: se actualiza sola al arrancar.</p>
+                    </div>
+
                     <!-- Security -->
                     <div class="glass-card p-6 rounded-2xl border border-red-500/10 bg-red-500/5"><div class="flex items-center gap-3 mb-4"><i class="ph-fill ph-lock-key text-2xl text-red-400"></i><h2 class="text-xl font-bold text-red-100">Seguridad</h2></div><div class="flex gap-3"><input type="password" id="profile-password-input" placeholder="Nueva contraseña..." class="flex-1 bg-dark-900 border border-red-500/20 rounded-xl py-3 px-4 text-white outline-none focus:border-red-400"><button onclick="updateUserPassword()" class="bg-red-500 text-white px-6 py-3 rounded-xl font-bold transition-transform hover:scale-105 active:scale-95">Cambiar</button></div></div>
 
@@ -315,7 +357,7 @@
             <!-- OVERLAY: SHOW DETAIL -->
             <section id="view-detail" class="fixed inset-0 z-[70] bg-dark-900/95 backdrop-blur-xl transform translate-x-full transition-transform duration-300 overflow-y-auto flex flex-col md:pl-24">
                 <div class="sticky top-0 z-20 glass-panel px-4 py-4 flex justify-between items-center border-b border-white/5 shadow-xl">
-                    <button onclick="closeDetailView()" class="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors"><i class="ph-bold ph-caret-left text-xl"></i></button>
+                    <button type="button" aria-label="Volver" onclick="closeDetailView()" class="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors"><i class="ph-bold ph-caret-left text-xl"></i></button>
                     <div id="detail-actions" class="flex gap-2"></div>
                 </div>
 
@@ -392,7 +434,7 @@
                                 <div id="show-comments-list" class="flex-1 p-4 space-y-4 overflow-y-auto custom-scrollbar"><div class="spinner mx-auto my-10 border-t-accent-purple"></div></div>
                                 <div class="p-4 border-t border-white/10 bg-dark-800/80 flex gap-2">
                                     <input type="text" id="show-comment-input" placeholder="Opina sobre esta serie..." class="flex-1 bg-dark-900 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none">
-                                    <button onclick="postShowComment()" class="bg-accent-purple text-white px-5 py-2.5 rounded-xl font-bold transition-transform hover:scale-105 active:scale-95"><i class="ph-bold ph-paper-plane-right"></i></button>
+                                    <button type="button" aria-label="Enviar comentario" onclick="postShowComment()" class="bg-accent-purple text-white px-5 py-2.5 rounded-xl font-bold transition-transform hover:scale-105 active:scale-95"><i class="ph-bold ph-paper-plane-right"></i></button>
                                 </div>
                             </div>
                         </div>
@@ -415,7 +457,7 @@
             <!-- OVERLAY: PUBLIC PROFILE -->
             <section id="view-public-profile" class="fixed inset-0 z-[65] bg-dark-900/95 backdrop-blur-xl transform translate-x-full transition-transform duration-300 overflow-y-auto flex flex-col md:pl-24">
                 <div class="sticky top-0 z-20 glass-panel px-4 py-4 flex justify-between items-center border-b border-white/5 shadow-xl">
-                    <button onclick="closePublicProfile()" class="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors"><i class="ph-bold ph-caret-left text-xl"></i></button>
+                    <button type="button" aria-label="Volver" onclick="closePublicProfile()" class="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors"><i class="ph-bold ph-caret-left text-xl"></i></button>
                     <button id="btn-follow-user" class="hidden px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg transition-transform hover:scale-105 active:scale-95"></button>
                 </div>
                 <div id="pub-profile-loading" class="flex-1 flex items-center justify-center hidden"><div class="spinner w-12 h-12 border-t-rose-400"></div></div>
@@ -439,11 +481,11 @@
 
             <!-- OVERLAY: EPISODE MODAL -->
             <section id="ep-modal" class="fixed inset-0 z-[100] bg-dark-900/95 backdrop-blur-xl transform translate-y-full transition-transform duration-300 overflow-y-auto flex flex-col md:pl-24">
-                <button onclick="closeEpisodeModal()" class="fixed top-4 right-4 md:top-6 md:right-10 w-12 h-12 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center z-[110] backdrop-blur transition-all hover:scale-110"><i class="ph-bold ph-x text-xl"></i></button>
+                <button type="button" aria-label="Cerrar episodio" onclick="closeEpisodeModal()" class="fixed top-4 right-4 md:top-6 md:right-10 w-12 h-12 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center z-[110] backdrop-blur transition-all hover:scale-110"><i class="ph-bold ph-x text-xl"></i></button>
 
                 <div class="relative w-full h-64 md:h-80 bg-dark-800 shrink-0 border-b border-white/10 group">
-                    <button id="ep-modal-prev-btn" class="absolute left-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center z-[110] backdrop-blur transition-all hover:scale-110 shadow-xl border border-white/10"><i class="ph-bold ph-caret-left text-2xl"></i></button>
-                    <button id="ep-modal-next-btn" class="absolute right-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center z-[110] backdrop-blur transition-all hover:scale-110 shadow-xl border border-white/10"><i class="ph-bold ph-caret-right text-2xl"></i></button>
+                    <button type="button" aria-label="Episodio anterior" id="ep-modal-prev-btn" class="absolute left-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center z-[110] backdrop-blur transition-all hover:scale-110 shadow-xl border border-white/10"><i class="ph-bold ph-caret-left text-2xl"></i></button>
+                    <button type="button" aria-label="Episodio siguiente" id="ep-modal-next-btn" class="absolute right-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center z-[110] backdrop-blur transition-all hover:scale-110 shadow-xl border border-white/10"><i class="ph-bold ph-caret-right text-2xl"></i></button>
 
                     <img id="ep-modal-img" src="" class="w-full h-full object-cover opacity-50">
                     <div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent"></div>
@@ -464,7 +506,7 @@
                     <div class="flex-1 flex flex-col glass-panel rounded-2xl h-[500px]">
                         <div class="p-4 border-b border-white/10 bg-dark-800/50 flex items-center gap-2"><i class="ph-fill ph-chats text-accent-purple"></i><h3 class="font-bold">Comentarios</h3></div>
                         <div id="ep-modal-comments-list" class="flex-1 p-4 space-y-4 overflow-y-auto custom-scrollbar"></div>
-                        <div class="p-4 border-t border-white/10 bg-dark-800/50 flex gap-2"><input type="text" id="ep-modal-comment-input" placeholder="Comenta sobre este episodio..." class="flex-1 bg-dark-900 border border-white/10 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent-purple"><button id="ep-modal-comment-btn" onclick="postEpisodeComment()" class="bg-accent-purple text-white px-5 py-3 rounded-xl font-bold transition-transform hover:scale-105 active:scale-95"><i class="ph-bold ph-paper-plane-right"></i></button></div>
+                        <div class="p-4 border-t border-white/10 bg-dark-800/50 flex gap-2"><input type="text" id="ep-modal-comment-input" placeholder="Comenta sobre este episodio..." class="flex-1 bg-dark-900 border border-white/10 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent-purple"><button type="button" aria-label="Enviar comentario" id="ep-modal-comment-btn" onclick="postEpisodeComment()" class="bg-accent-purple text-white px-5 py-3 rounded-xl font-bold transition-transform hover:scale-105 active:scale-95"><i class="ph-bold ph-paper-plane-right"></i></button></div>
                     </div>
                 </div>
             </section>
@@ -483,6 +525,55 @@
     </script>
     <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 
+
+    <!-- Utilidades puras + restauración de navegación antes de Firebase -->
+    <script src="app-core.js"></script>
+    <script>
+        (function () {
+            try {
+                var core = window.BingeTrackerCore;
+                var state = core.parseNavState(localStorage.getItem('bingetracker_nav_state_v1')) || core.normalizeNavState({});
+                window.__btInitialNavState = state;
+                document.querySelectorAll('.view-section').forEach(function (sec) { sec.classList.toggle('hidden', sec.id !== 'view-' + state.view); });
+                document.querySelectorAll('.nav-btn').forEach(function (btn) {
+                    var active = btn.id === 'nav-' + state.view;
+                    btn.classList.toggle('active', active);
+                    if (active) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
+                });
+                document.querySelectorAll('#library-tabs .tab-btn').forEach(function (btn) {
+                    var active = btn.dataset.status === state.libraryFilter;
+                    btn.className = active ? 'tab-btn bg-white/10 text-white px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors' : 'tab-btn text-gray-400 hover:text-white hover:bg-white/5 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors';
+                    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                });
+                var search = document.getElementById('library-search'); if (search) search.value = state.libraryQuery || '';
+                var sort = document.getElementById('library-sort'); if (sort) sort.value = state.librarySort || 'name';
+                var followingGrid = document.getElementById('comm-following-grid');
+                var searchGrid = document.getElementById('comm-search-grid');
+                if (followingGrid && searchGrid) {
+                    followingGrid.classList.toggle('hidden', state.communityTab !== 'following');
+                    searchGrid.classList.toggle('hidden', state.communityTab !== 'search');
+                }
+            } catch (e) { window.__btInitialNavState = null; }
+
+            // Service worker: solo en http(s); al abrir el ZIP como file:// no existe y la app funciona igual.
+            try {
+                if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+                    var hadController = !!navigator.serviceWorker.controller;
+                    var reloading = false;
+                    navigator.serviceWorker.addEventListener('controllerchange', function () {
+                        if (hadController && !reloading) { reloading = true; location.reload(); }
+                    });
+                    window.addEventListener('load', function () {
+                        navigator.serviceWorker.register('./sw.js').then(function (reg) {
+                            reg.update();
+                            document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update(); });
+                        }).catch(function () {});
+                    });
+                }
+            } catch (e) {}
+        })();
+    </script>
+
     <!-- Firebase & Logic -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -494,10 +585,77 @@
         let app, db, auth, user = null;
         let trackedShows = {}; let followingUsers = {}; let allPublicUsers = []; let userSettings = { history: [], background: '' };
         let currentDetailShowId = null, currentDetailEpisodesData = []; 
-        let tvmazeCache = {}; let currentLibraryFilter = 'watching'; let currentActiveView = 'dashboard';
+        const core = window.BingeTrackerCore;
+        const esc = core.escapeHtml;
+        const safeImg = (url, fallback) => esc(core.safeUrl(url, fallback || 'https://placehold.co/210x295'));
+        const NAV_STATE_KEY = 'bingetracker_nav_state_v1';
+        let navState = core.normalizeNavState(window.__btInitialNavState || {});
+        let tvmazeCache = {};
+        let currentLibraryFilter = navState.libraryFilter;
+        let currentLibraryQuery = navState.libraryQuery;
+        let currentLibrarySort = navState.librarySort;
+        let currentActiveView = navState.view;
+        let currentCommunityTab = navState.communityTab;
+        let currentDetailTab = navState.detailTab;
         let currentModalEpId = null, unsubscribeCurrentEpComm = null, unsubscribeShowComm = null;
-        let currentShowCommData = null; 
+        let unsubscribeShows = null, unsubscribeFollowing = null, unsubscribeSettings = null;
+        let currentShowCommData = null, currentDetailApiData = null;
         let hasLoadedInitialData = false;
+        let detailLoadToken = 0, episodeLoadToken = 0, publicProfileToken = 0;
+        let dashboardRenderToken = 0, statsRenderToken = 0, showCommunityToken = 0;
+        let dashboardQuickMarks = {};
+        let publicUsersFetchedAt = 0, publicUsersFetchPromise = null;
+        let pendingBackup = null;
+
+        function persistNavState() {
+            navState = core.normalizeNavState({
+                ...navState,
+                uid: user?.uid || navState.uid || null,
+                view: currentActiveView,
+                libraryFilter: currentLibraryFilter,
+                libraryQuery: currentLibraryQuery,
+                librarySort: currentLibrarySort,
+                communityTab: currentCommunityTab,
+                detailShowId: currentDetailShowId ? Number(currentDetailShowId) : null,
+                detailTab: currentDetailTab,
+                updatedAt: Date.now()
+            });
+            try {
+                const json = JSON.stringify(navState);
+                localStorage.setItem(NAV_STATE_KEY, json); // espejo global, legible antes del login
+                if (user?.uid) localStorage.setItem(`${NAV_STATE_KEY}:${user.uid}`, json);
+            } catch (e) {}
+        }
+        function readStoredNavState(uid) {
+            try { return core.parseNavState(localStorage.getItem(`${NAV_STATE_KEY}:${uid}`)); } catch (e) { return null; }
+        }
+        function syncNavControls() {
+            const search = $('library-search'); if (search && search.value !== currentLibraryQuery) search.value = currentLibraryQuery;
+            const sort = $('library-sort'); if (sort) sort.value = currentLibrarySort;
+        }
+        function sanitizeSummary(html) {
+            const template = document.createElement('template');
+            template.innerHTML = String(html || '');
+            template.content.querySelectorAll('script, style, iframe, object, embed, link, meta, form, input, button').forEach(el => el.remove());
+            template.content.querySelectorAll('*').forEach(el => {
+                Array.from(el.attributes).forEach(attr => {
+                    const name = attr.name.toLowerCase();
+                    const value = String(attr.value || '').trim().toLowerCase();
+                    if (name.startsWith('on') || ((name === 'href' || name === 'src') && value.startsWith('javascript:'))) el.removeAttribute(attr.name);
+                });
+                if (el.tagName === 'A') { el.setAttribute('target', '_blank'); el.setAttribute('rel', 'noopener noreferrer'); }
+            });
+            return template.innerHTML;
+        }
+        function cleanupUserListeners() {
+            if (unsubscribeShows) unsubscribeShows();
+            if (unsubscribeFollowing) unsubscribeFollowing();
+            if (unsubscribeSettings) unsubscribeSettings();
+            unsubscribeShows = unsubscribeFollowing = unsubscribeSettings = null;
+        }
+        window.addEventListener('beforeunload', persistNavState);
+        window.addEventListener('pagehide', persistNavState);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) persistNavState(); });
 
         // PWA Install Prompt Variable
         let deferredPrompt = null;
@@ -530,21 +688,22 @@
             const container = $('toast-container'), t = document.createElement('div');
             const colors = { success: 'bg-accent-emerald/25 border-accent-emerald/50 text-emerald-200', error: 'bg-red-500/25 border-red-500/50 text-red-200', info: 'bg-blue-500/25 border-blue-500/50 text-blue-200' };
             t.className = `glass-panel px-6 py-3 rounded-full border shadow-xl flex items-center gap-3 animate-slide-up ${colors[type]}`;
-            t.innerHTML = `<i class="ph-fill ${type==='success'?'ph-check-circle':type==='error'?'ph-warning-circle':'ph-info'} text-xl"></i><span class="font-medium text-sm">${msg}</span>`;
+            t.innerHTML = `<i class="ph-fill ${type==='success'?'ph-check-circle':type==='error'?'ph-warning-circle':'ph-info'} text-xl"></i><span class="font-medium text-sm">${esc(msg)}</span>`;
             container.appendChild(t); setTimeout(() => { t.classList.add('opacity-0', 'transition-opacity'); setTimeout(()=>t.remove(),300); }, 3000);
         };
 
-        window.showConfirm = (title, msg, onOk) => {
+        window.showConfirm = (title, msg, onOk, onCancel) => {
             const m = $('confirm-modal'), c = $('confirm-modal-content');
             $('confirm-title').innerText = title; $('confirm-message').innerText = msg;
             m.classList.remove('hidden'); void m.offsetWidth; m.classList.remove('opacity-0'); c.classList.remove('scale-95');
             const cleanup = () => { m.classList.add('opacity-0'); c.classList.add('scale-95'); setTimeout(()=>m.classList.add('hidden'),300); $('confirm-btn-ok').onclick=null; $('confirm-btn-cancel').onclick=null; };
-            $('confirm-btn-cancel').onclick = cleanup; $('confirm-btn-ok').onclick = () => { cleanup(); onOk(); };
+            $('confirm-btn-cancel').onclick = () => { cleanup(); if (onCancel) onCancel(); }; $('confirm-btn-ok').onclick = () => { cleanup(); onOk(); };
         };
 
         function getAvatarHTML(url, name) {
-            if(url) return `<img src="${url}" class="w-full h-full object-cover">`;
-            return `<span class="font-black text-white drop-shadow text-xl">${(name||'U').substring(0,2).toUpperCase()}</span>`;
+            const safe = core.safeUrl(url, '');
+            if(safe) return `<img src="${esc(safe)}" alt="" class="w-full h-full object-cover">`;
+            return `<span class="font-black text-white drop-shadow text-xl">${esc((name||'U').substring(0,2).toUpperCase())}</span>`;
         }
 
         async function compressImage(file, maxSize = 500) {
@@ -579,57 +738,89 @@
             });
 
             onAuthStateChanged(auth, (u) => {
+                cleanupUserListeners();
                 if (u) {
-                    user = u; const dName = u.displayName || u.email.split('@')[0];
+                    user = u;
+                    const storedNav = readStoredNavState(u.uid);
+                    if (storedNav) navState = storedNav;
+                    else if (navState.uid && navState.uid !== u.uid) navState = core.normalizeNavState({ uid: u.uid });
+                    else navState = core.normalizeNavState({ ...navState, uid: u.uid });
+                    currentActiveView = navState.view;
+                    currentLibraryFilter = navState.libraryFilter;
+                    currentLibraryQuery = navState.libraryQuery;
+                    currentLibrarySort = navState.librarySort;
+                    currentCommunityTab = navState.communityTab;
+                    currentDetailTab = navState.detailTab;
+                    syncNavControls(); persistNavState();
+                    const dName = u.displayName || u.email.split('@')[0];
                     $('dash-user-name').innerText = dName; if($('profile-name-input')) $('profile-name-input').value = dName;
                     const navAv = $('user-avatar-nav'); navAv.className = "w-10 h-10 rounded-full border border-white/10 flex items-center justify-center text-white overflow-hidden shrink-0 " + (u.photoURL?"":"bg-gradient-to-tr from-rose-500 to-purple-600"); navAv.innerHTML = getAvatarHTML(u.photoURL, dName);
 
                     setDoc(doc(db, 'public_users', u.uid), { uid: u.uid, displayName: dName, photoURL: u.photoURL || null }, { merge: true }).catch(()=>{});
 
-                    onSnapshot(collection(db, 'users', u.uid, 'shows'), (snap) => {
+                    unsubscribeShows = onSnapshot(collection(db, 'users', u.uid, 'shows'), (snap) => {
                         trackedShows = {}; snap.forEach(d => trackedShows[d.id] = d.data());
 
                         if(!hasLoadedInitialData) {
                             hasLoadedInitialData = true;
                             $('auth-screen').classList.add('hidden'); $('init-screen').classList.add('hidden');
                             $('app-container').classList.remove('hidden'); setTimeout(() => $('app-container').classList.remove('opacity-0'), 50);
-                            switchView('dashboard');
+                            setCommTab(currentCommunityTab, { persist: false });
+                            switchView(currentActiveView, { persist: false });
+                            if (navState.detailShowId && (!navState.uid || navState.uid === u.uid)) {
+                                openShowDetail(navState.detailShowId, { detailTab: navState.detailTab });
+                            }
                         } else {
                             if(currentActiveView === 'dashboard') renderDashboard();
                             if(currentActiveView === 'library') renderLibrary();
                             if(currentActiveView === 'profile') renderStats();
                             if($('view-detail').classList.contains('translate-x-full') === false) renderDetailProgressUI();
                         }
+                    }, () => {
+                        $('init-screen').classList.add('hidden');
+                        showToast('No se pudo cargar tu biblioteca. Revisa tu conexión.', 'error');
                     });
 
-                    onSnapshot(collection(db, 'users', u.uid, 'following'), (snap) => { followingUsers = {}; snap.forEach(d => followingUsers[d.id] = d.data()); if(currentActiveView === 'community') renderCommunity(); });
-                    onSnapshot(doc(db, 'users', u.uid), (docSnap) => {
-                        if(docSnap.exists()) { userSettings = { ...userSettings, ...docSnap.data() }; applyCustomBg(userSettings.background); if(currentActiveView === 'dashboard') renderHistoryUI(); }
-                    });
-                } else { 
-                    user = null; trackedShows = {}; hasLoadedInitialData = false;
-                    $('app-container').classList.add('hidden'); $('auth-screen').classList.remove('hidden'); $('init-screen').classList.add('hidden'); 
+                    unsubscribeFollowing = onSnapshot(collection(db, 'users', u.uid, 'following'), (snap) => { followingUsers = {}; snap.forEach(d => followingUsers[d.id] = d.data()); if(currentActiveView === 'community') renderCommunity(); }, () => {});
+                    unsubscribeSettings = onSnapshot(doc(db, 'users', u.uid), (docSnap) => {
+                        if(docSnap.exists()) { userSettings = { history: [], background: '', ...docSnap.data() }; applyCustomBg(userSettings.background); if(currentActiveView === 'dashboard') renderHistoryUI(); }
+                    }, () => {});
+                } else {
+                    user = null; trackedShows = {}; followingUsers = {}; allPublicUsers = [];
+                    userSettings = { history: [], background: '' }; hasLoadedInitialData = false;
+                    if (unsubscribeShowComm) unsubscribeShowComm();
+                    if (unsubscribeCurrentEpComm) unsubscribeCurrentEpComm();
+                    unsubscribeShowComm = unsubscribeCurrentEpComm = null;
+                    currentDetailShowId = null; currentDetailApiData = null; currentModalEpId = null;
+                    $('view-detail').classList.add('translate-x-full');
+                    $('view-public-profile').classList.add('translate-x-full');
+                    $('ep-modal').classList.add('translate-y-full');
+                    $('app-container').classList.add('hidden'); $('auth-screen').classList.remove('hidden'); $('init-screen').classList.add('hidden');
                 }
             });
         }
 
-        window.handleSignOut = async () => { if (auth) await signOut(auth); };
+        window.handleSignOut = async () => { try { persistNavState(); if (auth) await signOut(auth); } catch(e) { showToast('No se pudo cerrar sesión', 'error'); } };
 
         let discoverLoaded = false;
-        window.switchView = (v) => {
-            currentActiveView = v; document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active')); const b = $(`nav-${v}`); if(b) b.classList.add('active');
+        window.switchView = (v, opts = {}) => {
+            if (!core.NAV_VIEWS.includes(v)) v = 'dashboard';
+            currentActiveView = v;
+            document.querySelectorAll('.nav-btn').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
+            const b = $(`nav-${v}`); if(b) { b.classList.add('active'); b.setAttribute('aria-current', 'page'); }
             document.querySelectorAll('.view-section').forEach(s => s.classList.add('hidden')); const sec = $(`view-${v}`); if(sec) sec.classList.remove('hidden');
+            if (opts.persist !== false) persistNavState();
             if(v==='dashboard') { renderDashboard(); renderHistoryUI(); }
-            if(v==='library') renderLibrary(); 
-            if(v==='profile') renderStats(); 
-            if(v==='search' && !discoverLoaded) { performSearch(); discoverLoaded = true; } 
-            if(v==='community') renderCommunity(); 
+            if(v==='library') renderLibrary();
+            if(v==='profile') renderStats();
+            if(v==='search' && !discoverLoaded) { performSearch(); discoverLoaded = true; }
+            if(v==='community') renderCommunity();
         };
 
         // --- Profile & Customize ---
         window.updateUserProfile = async () => {
             if(!user) return; const newName = $('profile-name-input').value.trim(); if(!newName) return;
-            try { await updateProfile(user, { displayName: newName }); await updateDoc(doc(db, 'public_users', user.uid), { displayName: newName }); showToast("Nombre actualizado", "success"); } catch(e) {}
+            try { await updateProfile(user, { displayName: newName }); await setDoc(doc(db, 'public_users', user.uid), { uid: user.uid, displayName: newName, photoURL: user.photoURL || null }, { merge: true }); $('dash-user-name').innerText = newName; showToast("Nombre actualizado", "success"); } catch(e) { showToast("No se pudo actualizar el nombre", "error"); }
         };
         window.updateUserPassword = async () => {
             const pwd = $('profile-password-input').value; if(pwd.length < 6) return showToast("Mínimo 6 caracteres", "error");
@@ -641,7 +832,7 @@
         };
         window.updateUserAvatar = async (url) => {
             if(!user) return;
-            try { await updateProfile(user, { photoURL: url }); await setDoc(doc(db, 'public_users', user.uid), { photoURL: url }, { merge: true }); showToast("Foto actualizada", "success"); renderAvatarOptions(); } catch(e){}
+            try { await updateProfile(user, { photoURL: url }); await setDoc(doc(db, 'public_users', user.uid), { photoURL: url }, { merge: true }); const navAv = $('user-avatar-nav'); if(navAv) navAv.innerHTML = getAvatarHTML(url, user.displayName || user.email); showToast("Foto actualizada", "success"); renderAvatarOptions(); } catch(e){ showToast("No se pudo actualizar la foto", "error"); }
         };
         window.renderAvatarOptions = () => {
             const grid = $('profile-avatar-grid'); if(!grid) return;
@@ -656,7 +847,7 @@
             const all = [...new Set([...defs, ...myImgs])].slice(0, 20);
             grid.innerHTML = all.map(url => {
                 const isSel = user?.photoURL === url;
-                return `<div onclick="updateUserAvatar('${url}')" class="w-16 h-16 shrink-0 rounded-full cursor-pointer border-2 transition-transform hover:scale-110 ${isSel ? 'border-accent-purple shadow-lg opacity-100' : 'border-transparent opacity-70'}"><img src="${url}" class="w-full h-full rounded-full object-cover"></div>`;
+                return `<div role="button" tabindex="0" aria-label="Usar esta foto de perfil" onclick="updateUserAvatar(decodeURIComponent('${encodeURIComponent(url)}'))" onkeydown="if(event.key==='Enter')updateUserAvatar(decodeURIComponent('${encodeURIComponent(url)}'))" class="w-16 h-16 shrink-0 rounded-full cursor-pointer border-2 transition-transform hover:scale-110 ${isSel ? 'border-accent-purple shadow-lg opacity-100' : 'border-transparent opacity-70'}"><img src="${safeImg(url)}" alt="" class="w-full h-full rounded-full object-cover"></div>`;
             }).join('');
         };
 
@@ -669,12 +860,12 @@
         ];
         window.renderBgOptions = () => {
             const grid = $('profile-bg-grid'); if(!grid) return;
-            grid.innerHTML = defBgs.map(url => `<div onclick="setCustomBg('${url}')" class="w-24 h-16 shrink-0 rounded-xl cursor-pointer border-2 transition-transform hover:scale-105 ${userSettings.background === url ? 'border-yellow-400 shadow-lg opacity-100' : 'border-transparent opacity-70'}"><img src="${url}" class="w-full h-full rounded-xl object-cover"></div>`).join('');
+            grid.innerHTML = defBgs.map(url => `<div role="button" tabindex="0" aria-label="Usar este fondo" onclick="setCustomBg(decodeURIComponent('${encodeURIComponent(url)}'))" onkeydown="if(event.key==='Enter')setCustomBg(decodeURIComponent('${encodeURIComponent(url)}'))" class="w-24 h-16 shrink-0 rounded-xl cursor-pointer border-2 transition-transform hover:scale-105 ${userSettings.background === url ? 'border-yellow-400 shadow-lg opacity-100' : 'border-transparent opacity-70'}"><img src="${safeImg(url)}" alt="" class="w-full h-full rounded-xl object-cover"></div>`).join('');
         };
 
-        function applyCustomBg(url) { $('custom-bg').style.backgroundImage = url ? `url(${url})` : ''; $('custom-bg').classList.toggle('hidden', !url); renderBgOptions(); }
-        window.setCustomBg = async (url) => { if(!user) return; applyCustomBg(url); try { userSettings.background = url; await setDoc(doc(db, 'users', user.uid), { background: url }, { merge: true }); } catch(e){} };
-        window.uploadCustomBg = async (e) => { if(!e.target.files[0]) return; try { const b64 = await compressImage(e.target.files[0], 1280); await setCustomBg(b64); } catch(err){} };
+        function applyCustomBg(url) { const safe = core.safeUrl(url, ''); $('custom-bg').style.backgroundImage = safe ? `url("${safe.replace(/\\/g, '\\\\').replace(/"/g, '%22')}")` : ''; $('custom-bg').classList.toggle('hidden', !safe); renderBgOptions(); }
+        window.setCustomBg = async (url) => { if(!user) return; const safe = url ? core.safeUrl(url, '') : ''; if(url && !safe) { showToast('Ese fondo no es válido', 'error'); return; } applyCustomBg(safe); try { userSettings.background = safe; await setDoc(doc(db, 'users', user.uid), { background: safe }, { merge: true }); } catch(e){ showToast('No se pudo guardar el fondo', 'error'); } };
+        window.uploadCustomBg = async (e) => { if(!e.target.files[0]) return; try { const b64 = await compressImage(e.target.files[0], 1280); await setCustomBg(b64); } catch(err){ showToast('No se pudo subir el fondo', 'error'); } };
 
         // --- History & Stats ---
         async function logHistory(showId, showName, epId, epName, s, e, epImg) {
@@ -690,12 +881,13 @@
             $('dash-history-empty').classList.add('hidden'); grid.classList.remove('hidden');
             grid.innerHTML = hist.map(h => {
                 const dateStr = new Date(h.date).toLocaleDateString('es-ES', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
-                return `<div class="flex-none w-56 glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${h.showId})"><div class="h-28 relative"><img src="${h.img||'https://placehold.co/300x170/1F293F/ffffff'}" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 via-dark-900/40 to-transparent"></div><div class="absolute bottom-2 left-3"><h4 class="font-bold text-sm text-white drop-shadow truncate w-40">${h.showName}</h4><span class="text-[10px] text-gray-300 font-bold bg-black/80 px-1.5 py-0.5 rounded mr-1">T${String(h.s).padStart(2,'0')}E${String(h.e).padStart(2,'0')}</span><span class="text-[8px] text-gray-400">${dateStr}</span></div></div></div>`;
+                return `<div class="flex-none w-56 glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(h.showId) || 0})"><div class="h-28 relative"><img src="${safeImg(h.img, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 via-dark-900/40 to-transparent"></div><div class="absolute bottom-2 left-3"><h4 class="font-bold text-sm text-white drop-shadow truncate w-40">${esc(h.showName)}</h4><span class="text-[10px] text-gray-300 font-bold bg-black/80 px-1.5 py-0.5 rounded mr-1">T${String(h.s).padStart(2,'0')}E${String(h.e).padStart(2,'0')}</span><span class="text-[8px] text-gray-400">${esc(dateStr)}</span></div></div></div>`;
             }).join('');
         }
         
         async function renderStats() {
-            const arr = Object.values(trackedShows); 
+            const myToken = ++statsRenderToken;
+            const arr = Object.values(trackedShows);
             let e=0, t=0, pendingMins=0, pendingEps=0; // Se añade pendingEps
             const today = new Date();
 
@@ -718,6 +910,7 @@
             });
 
             await Promise.all(statsPromises);
+            if (myToken !== statsRenderToken) return;
 
             arr.forEach(s => { const rt = s.runtime||30; Object.values(s.episodesWatched||{}).forEach(v => { if(v>0) { e+=v; t+=(v*rt); } }); });
             
@@ -737,6 +930,80 @@
 
             renderAvatarOptions(); renderBgOptions();
         }
+
+
+        // --- Copia de seguridad JSON (biblioteca + fondo e historial) ---
+        window.exportBackup = () => {
+            if (!user) return;
+            const backup = {
+                format: 'bingetracker-backup',
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                shows: Object.values(trackedShows).map(s => core.sanitizeShow(s)).filter(Boolean),
+                settings: { background: userSettings.background || '', history: userSettings.history || [] }
+            };
+            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `bingetracker-copia-${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast(`Copia exportada (${backup.shows.length} series)`, 'success');
+        };
+        window.closeBackupModal = () => { pendingBackup = null; $('backup-modal').classList.add('hidden'); };
+        window.handleImportBackup = async (event) => {
+            const file = event.target.files && event.target.files[0];
+            event.target.value = '';
+            if (!file || !user) return;
+            try {
+                const parsed = JSON.parse(await file.text());
+                const backup = core.validateBackupData(parsed);
+                if (!backup) { showToast('Ese archivo no es una copia válida de BingeTracker', 'error'); return; }
+                pendingBackup = backup;
+                $('backup-modal-message').textContent = `La copia contiene ${backup.shows.length} serie(s)${backup.exportedAt ? ` y se exportó el ${new Date(backup.exportedAt).toLocaleDateString('es-ES')}` : ''}. Tu biblioteca actual tiene ${Object.keys(trackedShows).length} serie(s). ¿Cómo quieres importarla?`;
+                $('backup-modal').classList.remove('hidden');
+            } catch (e) { showToast('No se pudo leer la copia', 'error'); }
+        };
+        window.confirmImportBackup = async (mode) => {
+            if (!user || !pendingBackup) return;
+            const backup = pendingBackup;
+            const buttons = [$('backup-btn-cancel'), $('backup-btn-overwrite'), $('backup-btn-merge')];
+            buttons.forEach(b => { if (b) b.disabled = true; });
+            try {
+                if (mode === 'overwrite') {
+                    const keep = new Set(backup.shows.map(s => String(s.showId)));
+                    for (const id of Object.keys(trackedShows)) {
+                        if (!keep.has(String(id))) await deleteDoc(doc(db, 'users', user.uid, 'shows', String(id)));
+                    }
+                }
+                for (const show of backup.shows) {
+                    await setDoc(doc(db, 'users', user.uid, 'shows', String(show.showId)), show, { merge: mode === 'merge' });
+                }
+                let history = backup.settings.history || [];
+                if (mode === 'merge') {
+                    const seen = new Set();
+                    history = [...history, ...(userSettings.history || [])].filter(h => {
+                        const key = String(h.epId);
+                        if (seen.has(key)) return false;
+                        seen.add(key); return true;
+                    }).slice(0, 20);
+                }
+                const background = mode === 'merge' && !backup.settings.background ? (userSettings.background || '') : (backup.settings.background || '');
+                await setDoc(doc(db, 'users', user.uid), { background, history }, { merge: true });
+                userSettings = { ...userSettings, background, history };
+                applyCustomBg(background);
+                closeBackupModal();
+                showToast(mode === 'merge' ? 'Copia fusionada con tu biblioteca' : 'Biblioteca sobrescrita con la copia', 'success');
+                if (currentActiveView === 'library') renderLibrary();
+                if (currentActiveView === 'dashboard') { renderDashboard(); renderHistoryUI(); }
+                if (currentActiveView === 'profile') renderStats();
+            } catch (e) {
+                showToast('No se pudo importar la copia. Tu biblioteca puede haber quedado a medias; revisa tu conexión.', 'error');
+            } finally {
+                buttons.forEach(b => { if (b) b.disabled = false; });
+            }
+        };
 
         // --- Core TVMaze ---
         async function fetchTVMaze(showId) { if(tvmazeCache[showId]) return tvmazeCache[showId]; try { const res = await fetch(`https://api.tvmaze.com/shows/${showId}?embed=episodes`); if(!res.ok) return null; const data = await res.json(); tvmazeCache[showId] = data; return data; } catch (err) { return null; } }
@@ -759,7 +1026,8 @@
 
         // --- Dashboard & Library ---
         async function renderDashboard() {
-            if(!user || currentActiveView !== 'dashboard') return; 
+            if(!user || currentActiveView !== 'dashboard') return;
+            const myToken = ++dashboardRenderToken;
             const allShows = Object.values(trackedShows);
 
             $('dash-continue-empty').classList.add('hidden'); $('dash-upcoming-empty').classList.add('hidden');
@@ -773,7 +1041,7 @@
             $('dash-loading').classList.remove('hidden'); $('dash-content').classList.add('hidden');
             $('dash-continue-grid').innerHTML = ''; $('dash-upcoming-list').innerHTML = '';
 
-            let hasCont = false, upcoming = [];
+            let hasCont = false, upcoming = []; const continueCards = []; dashboardQuickMarks = {};
             try {
                 const promises = allShows.map(async (dbShow) => {
                     const apiData = await fetchTVMaze(dbShow.showId); if(!apiData) return;
@@ -783,16 +1051,17 @@
                         if (nextEp) {
                             hasCont = true; const img = nextEp.image?.medium || apiData.image?.medium || 'https://placehold.co/300x170/1F293F/ffffff';
                             const pct = Math.round((Object.keys(map).filter(k=>map[k]>0).length/Math.max(1, aired.length))*100);
-                            $('dash-continue-grid').innerHTML += `
-                                <div class="flex-none w-64 glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${dbShow.showId})">
-                                    <div class="h-36 relative"><img src="${img}" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent"></div>
-                                        <div class="absolute bottom-2 left-3 right-3 flex justify-between items-end"><div><h4 class="font-bold text-sm text-white drop-shadow truncate w-40">${dbShow.name}</h4><span class="text-[10px] text-accent-emerald font-bold bg-black/80 px-1.5 py-0.5 rounded shadow">T${String(nextEp.season).padStart(2,'0')}E${String(nextEp.number).padStart(2,'0')}</span></div><div class="bg-black/60 rounded px-1 text-[9px] font-bold text-white border border-white/20">${pct}%</div></div>
+                            dashboardQuickMarks[String(nextEp.id)] = { sId: dbShow.showId, sName: dbShow.name, epId: nextEp.id, epName: nextEp.name, season: nextEp.season, number: nextEp.number, img };
+                            continueCards.push(`
+                                <div class="flex-none w-64 glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(dbShow.showId) || 0})">
+                                    <div class="h-36 relative"><img src="${safeImg(img, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent"></div>
+                                        <div class="absolute bottom-2 left-3 right-3 flex justify-between items-end"><div><h4 class="font-bold text-sm text-white drop-shadow truncate w-40">${esc(dbShow.name)}</h4><span class="text-[10px] text-accent-emerald font-bold bg-black/80 px-1.5 py-0.5 rounded shadow">T${String(nextEp.season).padStart(2,'0')}E${String(nextEp.number).padStart(2,'0')}</span></div><div class="bg-black/60 rounded px-1 text-[9px] font-bold text-white border border-white/20">${pct}%</div></div>
                                         <div class="absolute bottom-0 left-0 h-1 bg-accent-emerald transition-all" style="width: ${pct}%"></div>
                                     </div>
-                                    <div class="p-3 flex justify-between items-center bg-dark-800/50"><p class="text-[11px] text-gray-300 line-clamp-1 pr-2">${nextEp.name}</p>
-                                        <button onclick="event.stopPropagation(); quickMark('${dbShow.showId}', '${dbShow.name.replace(/'/g,"\\'")}', '${nextEp.id}', '${nextEp.name.replace(/'/g,"\\'")}', ${nextEp.season}, ${nextEp.number}, '${img}')" class="shrink-0 bg-white/5 border border-white/10 hover:bg-accent-emerald text-emerald-400 hover:text-white w-8 h-8 rounded-full flex items-center justify-center transition-all hover:scale-110 active:scale-95"><i class="ph-bold ph-check"></i></button>
+                                    <div class="p-3 flex justify-between items-center bg-dark-800/50"><p class="text-[11px] text-gray-300 line-clamp-1 pr-2">${esc(nextEp.name)}</p>
+                                        <button type="button" aria-label="Marcar episodio como visto" onclick="event.stopPropagation(); quickMark('${nextEp.id}')" class="shrink-0 bg-white/5 border border-white/10 hover:bg-accent-emerald text-emerald-400 hover:text-white w-8 h-8 rounded-full flex items-center justify-center transition-all hover:scale-110 active:scale-95"><i class="ph-bold ph-check"></i></button>
                                     </div>
-                                </div>`;
+                                </div>`);
                         }
                     }
                     if (dbShow.status !== 'dropped') {
@@ -801,11 +1070,13 @@
                     }
                 });
                 await Promise.all(promises);
+                if (myToken !== dashboardRenderToken) return;
+                $('dash-continue-grid').innerHTML = continueCards.join('');
 
                 if(upcoming.length > 0) {
                     upcoming.sort((a,b) => new Date(a.ep.airdate) - new Date(b.ep.airdate)).slice(0,6).forEach(ev => {
                         const dObj = new Date(ev.ep.airdate);
-                        $('dash-upcoming-list').innerHTML += `<div class="glass-card p-4 rounded-xl flex items-center gap-4 cursor-pointer flex-none w-64 hover:scale-[1.02] transition-transform" onclick="openShowDetail(${ev.showId})"><div class="w-12 h-16 rounded overflow-hidden shrink-0"><img src="${ev.img||'https://placehold.co/210x295'}" class="w-full h-full object-cover"></div><div class="flex-1 min-w-0"><h4 class="font-bold text-sm text-white truncate">${ev.showName}</h4><p class="text-[10px] text-gray-400 truncate mb-1">T${ev.ep.season}E${ev.ep.number}: ${ev.ep.name}</p><span class="text-[9px] bg-accent-purple/20 text-purple-300 border border-purple-500/30 font-bold px-2 py-0.5 rounded uppercase shadow-inner">${dObj.toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' })}</span></div></div>`;
+                        $('dash-upcoming-list').innerHTML += `<div class="glass-card p-4 rounded-xl flex items-center gap-4 cursor-pointer flex-none w-64 hover:scale-[1.02] transition-transform" onclick="openShowDetail(${Number(ev.showId) || 0})"><div class="w-12 h-16 rounded overflow-hidden shrink-0"><img src="${safeImg(ev.img)}" alt="" loading="lazy" class="w-full h-full object-cover"></div><div class="flex-1 min-w-0"><h4 class="font-bold text-sm text-white truncate">${esc(ev.showName)}</h4><p class="text-[10px] text-gray-400 truncate mb-1">T${ev.ep.season}E${ev.ep.number}: ${esc(ev.ep.name)}</p><span class="text-[9px] bg-accent-purple/20 text-purple-300 border border-purple-500/30 font-bold px-2 py-0.5 rounded uppercase shadow-inner">${esc(dObj.toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' }))}</span></div></div>`;
                     });
                 } else $('dash-upcoming-empty').classList.remove('hidden');
 
@@ -817,30 +1088,57 @@
             }
         }
 
-        window.quickMark = (sId, sName, epId, epName, s, e, epImg) => {
+        window.quickMark = (epId) => {
+            const mark = dashboardQuickMarks[String(epId)]; if(!mark) return;
+            const { sId, sName, epName, season: s, number: e, img: epImg } = mark;
             if(!user) return; const data = trackedShows[sId]; if(!data) return;
             const cur = (data.episodesWatched && data.episodesWatched[epId]) || 0;
             if(!data.episodesWatched) data.episodesWatched = {}; data.episodesWatched[epId] = cur + 1;
 
-            updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { [`episodesWatched.${epId}`]: cur + 1 }).catch(()=>{});
+            updateDoc(doc(db, 'users', user.uid, 'shows', sId.toString()), { [`episodesWatched.${epId}`]: cur + 1 }).catch(()=>showToast('No se pudo guardar el episodio', 'error'));
             logHistory(sId, sName, epId, epName, s, e, epImg);
             renderDashboard(); 
         };
 
-        window.setLibraryFilter = (s) => { currentLibraryFilter = s; renderLibrary(); };
+        window.setLibraryFilter = (s, opts = {}) => {
+            if (!core.LIBRARY_FILTERS.includes(s)) s = 'watching';
+            currentLibraryFilter = s;
+            if (opts.persist !== false) persistNavState();
+            renderLibrary();
+        };
+        window.libraryEmptyAction = () => {
+            if (currentLibraryQuery) {
+                currentLibraryQuery = ''; syncNavControls(); persistNavState(); renderLibrary();
+            } else switchView('search');
+        };
+        $('library-search').addEventListener('input', (e) => { currentLibraryQuery = e.target.value; persistNavState(); renderLibrary(); });
+        $('library-sort').addEventListener('change', (e) => { currentLibrarySort = e.target.value; persistNavState(); renderLibrary(); });
         function renderLibrary() {
-            document.querySelectorAll('#library-tabs .tab-btn').forEach(b => { b.className = b.dataset.status === currentLibraryFilter ? "tab-btn bg-white/10 text-white px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors" : "tab-btn text-gray-400 hover:text-white hover:bg-white/5 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors"; });
-            const container = $('library-grid'); container.innerHTML = '';
-            const filtered = Object.values(trackedShows).filter(s => currentLibraryFilter==='all' || s.status===currentLibraryFilter).sort((a,b)=>a.name.localeCompare(b.name));
-            if(filtered.length===0) { $('library-empty').classList.remove('hidden'); $('library-empty').classList.add('flex'); return; }
+            document.querySelectorAll('#library-tabs .tab-btn').forEach(b => {
+                const active = b.dataset.status === currentLibraryFilter;
+                b.className = active ? "tab-btn bg-white/10 text-white px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors" : "tab-btn text-gray-400 hover:text-white hover:bg-white/5 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors";
+                b.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            syncNavControls();
+            const container = $('library-grid');
+            const filtered = core.filterAndSortShows(Object.values(trackedShows), currentLibraryFilter, currentLibraryQuery, currentLibrarySort);
+            const countEl = $('library-count');
+            if (countEl) countEl.textContent = `${filtered.length} serie(s)${currentLibraryQuery ? ` para “${currentLibraryQuery}”` : ''}`;
+            if(filtered.length===0) {
+                container.innerHTML = '';
+                $('library-empty-text').textContent = currentLibraryQuery ? `Sin resultados para “${currentLibraryQuery}” en este filtro.` : 'Vacío. No hay series aquí.';
+                $('library-empty-btn').textContent = currentLibraryQuery ? 'Limpiar búsqueda' : 'Buscar series';
+                $('library-empty').classList.remove('hidden'); $('library-empty').classList.add('flex'); return;
+            }
             $('library-empty').classList.add('hidden'); $('library-empty').classList.remove('flex');
             const labels = { planned: 'Sin comenzar', watching: 'Viendo', completed: 'Terminado', dropped: 'Abandonado' };
-            filtered.forEach(s => {
-                const map = s.episodesWatched || {}; const wCount = Object.keys(map).filter(k=>map[k]>0).length;
-                const tot = s.totalEpisodes || 1; const pct = Math.min(Math.round((wCount/tot)*100), 100);
+            container.innerHTML = filtered.map(s => {
+                const progress = core.showProgress(s);
+                const pct = progress.pct;
                 const color = pct===100 ? 'bg-accent-emerald' : (pct>0 ? 'bg-accent-purple' : 'bg-blue-500');
-                container.innerHTML += `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group flex flex-col relative" onclick="openShowDetail(${s.showId})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${s.image||'https://placehold.co/210x295'}" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute top-2 right-2 bg-black/80 text-white text-[9px] font-bold px-2 py-1 rounded uppercase backdrop-blur shadow">${labels[s.status||'planned']}</div></div><div class="h-1.5 w-full bg-dark-900"><div class="h-full ${color} transition-all" style="width:${pct}%"></div></div><div class="p-3 bg-dark-800/50"><h3 class="font-bold text-sm line-clamp-1">${s.name}</h3><div class="mt-1 flex justify-between text-[11px] text-gray-400"><span>${wCount}/${tot} EP</span><span>${pct}%</span></div></div></div>`;
-            });
+                const rating = Number(s.rating) > 0 ? `<span class="text-yellow-400 font-bold">★ ${esc(s.rating)}</span>` : '';
+                return `<div role="button" tabindex="0" aria-label="Abrir ${esc(s.name)}" class="glass-card rounded-2xl overflow-hidden cursor-pointer group flex flex-col relative" onclick="openShowDetail(${Number(s.showId) || 0})" onkeydown="if(event.key==='Enter')openShowDetail(${Number(s.showId) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(s.image)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute top-2 right-2 bg-black/80 text-white text-[9px] font-bold px-2 py-1 rounded uppercase backdrop-blur shadow">${esc(labels[s.status] || labels.planned)}</div></div><div class="h-1.5 w-full bg-dark-900"><div class="h-full ${color} transition-all" style="width:${pct}%"></div></div><div class="p-3 bg-dark-800/50"><h3 class="font-bold text-sm line-clamp-1">${esc(s.name)}</h3><div class="mt-1 flex justify-between text-[11px] text-gray-400"><span>${progress.watched}/${progress.total} EP</span><span>${rating} ${pct}%</span></div></div></div>`;
+            }).join('');
         }
 
         // --- Smart Search Engine & Pagination ---
@@ -871,7 +1169,7 @@
                     $('discover-loading').classList.remove('hidden');
                     try { const res = await fetch('https://api.tvmaze.com/schedule?country=US'); const data = await res.json();
                         const showsMap = {}; data.forEach(item => { if(item.show?.image) showsMap[item.show.id] = item.show; });
-                        $('discover-grid').innerHTML = Object.values(showsMap).slice(0, 12).map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group relative hover:scale-[1.03] transition-transform flex-none w-44" onclick="openShowDetail(${show.id})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${show.image.medium}" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${show.rating?.average||'-'}</span></div></div><div class="p-3 bg-dark-800/80"><h3 class="font-bold text-sm line-clamp-1">${show.name}</h3></div></div>`).join('');
+                        $('discover-grid').innerHTML = Object.values(showsMap).slice(0, 12).map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group relative hover:scale-[1.03] transition-transform flex-none w-44" onclick="openShowDetail(${Number(show.id) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(show.image?.medium)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${esc(show.rating?.average ?? '-')}</span></div></div><div class="p-3 bg-dark-800/80"><h3 class="font-bold text-sm line-clamp-1">${esc(show.name)}</h3></div></div>`).join('');
                         $('discover-loading').classList.add('hidden'); $('discover-grid').classList.remove('hidden');
                     } catch(e) {}
                 }
@@ -957,12 +1255,15 @@
         $('search-page-input').addEventListener('keyup', (e) => { if(e.key === 'Enter') $('search-page-input').blur(); });
 
         function renderSearchResults(showsData) {
-            $('search-results').innerHTML = showsData.map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${show.id})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${show.image?.medium||'https://placehold.co/210x295'}" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${show.rating?.average||'-'}</span></div></div><div class="p-3 bg-dark-800/80"><h3 class="font-bold text-sm line-clamp-1">${show.name}</h3><span class="text-[9px] font-bold text-gray-400 uppercase">${show.status||''}</span></div></div>`).join('');
+            $('search-results').innerHTML = showsData.map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(show.id) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(show.image?.medium)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${esc(show.rating?.average ?? '-')}</span></div></div><div class="p-3 bg-dark-800/80"><h3 class="font-bold text-sm line-clamp-1">${esc(show.name)}</h3><span class="text-[9px] font-bold text-gray-400 uppercase">${esc(show.status || '')}</span></div></div>`).join('');
         }
         renderGenreChips(); $('search-input').addEventListener('input', performSearch); $('filter-status').addEventListener('change', performSearch); $('filter-type').addEventListener('change', performSearch); $('search-clear').addEventListener('click', () => { $('search-input').value = ''; performSearch(); });
 
         // --- Detail View & Smart Progress ---
-        window.switchDetailTab = (tab) => {
+        window.switchDetailTab = (tab, opts = {}) => {
+            if (!core.DETAIL_TABS.includes(tab)) tab = 'eps';
+            currentDetailTab = tab;
+            if (opts.persist !== false) persistNavState();
             ['eps', 'comm', 'sim'].forEach(t => {
                 const btn = $(`tab-det-${t}`), panel = $(`det-tab-${t}`);
                 if(t === tab) { btn.className = "text-accent-purple font-bold border-b-2 border-accent-purple pb-2 px-2 whitespace-nowrap flex items-center gap-2 transition-colors"; panel.classList.remove('hidden'); if(t === 'comm') panel.classList.add('grid'); } 
@@ -975,29 +1276,39 @@
         $('detail-status-select').addEventListener('change', (e) => {
             if(!user || !currentDetailShowId) return;
             const data = trackedShows[currentDetailShowId]; if(!data) return;
+            const previousStatus = data.status;
             data.status = e.target.value;
-            updateDoc(doc(db, 'users', user.uid, 'shows', currentDetailShowId), { status: e.target.value }).catch(()=>{});
-            showToast("Estado actualizado", "success");
+            updateDoc(doc(db, 'users', user.uid, 'shows', currentDetailShowId), { status: e.target.value })
+                .then(() => showToast("Estado actualizado", "success"))
+                .catch(() => { data.status = previousStatus; e.target.value = previousStatus || 'planned'; showToast('No se pudo actualizar el estado', 'error'); });
         });
 
-        window.openShowDetail = async (id) => {
-            if($('view-detail').classList.contains('translate-x-full') === false) { $('detail-content').classList.add('hidden'); $('detail-loading').classList.remove('hidden'); } 
+        window.openShowDetail = async (id, opts = {}) => {
+            const numericId = Number(id);
+            if (!Number.isSafeInteger(numericId) || numericId <= 0) return;
+            const myToken = ++detailLoadToken;
+            if($('view-detail').classList.contains('translate-x-full') === false) { $('detail-content').classList.add('hidden'); $('detail-loading').classList.remove('hidden'); }
             else { $('view-detail').classList.remove('translate-x-full'); $('detail-content').classList.add('hidden'); $('detail-loading').classList.remove('hidden'); $('detail-actions').innerHTML = ''; }
 
-            currentDetailShowId = id.toString(); switchDetailTab('eps'); 
+            currentDetailShowId = numericId.toString();
+            switchDetailTab(opts.detailTab || 'eps', { persist: false });
+            persistNavState();
 
             try {
-                const apiData = await fetchTVMaze(id); if(!apiData) { showToast("Error TVMaze.", "error"); closeDetailView(); return; }
+                const apiData = await fetchTVMaze(numericId);
+                if (myToken !== detailLoadToken) return;
+                if(!apiData) { showToast("Error TVMaze.", "error"); closeDetailView(); return; }
+                currentDetailApiData = apiData;
                 currentDetailEpisodesData = apiData._embedded.episodes;
                 let gCount = 1; currentDetailEpisodesData.forEach(ep => { if (ep.season > 0 && ep.number !== null && ep.airdate) ep.globalNumber = gCount++; });
 
                 $('detail-loading').classList.add('hidden'); $('detail-content').classList.remove('hidden');
                 const isTracked = trackedShows[apiData.id] !== undefined; const img = apiData.image?.original || apiData.image?.medium || '';
 
-                $('detail-hero-img').style.backgroundImage = `url(${img})`; $('detail-poster').src = apiData.image?.medium || 'https://placehold.co/210x295';
-                $('detail-title').textContent = apiData.name; $('detail-summary').innerHTML = apiData.summary || 'Sin sinopsis.';
+                const safeHero = core.safeUrl(img, ''); $('detail-hero-img').style.backgroundImage = safeHero ? `url("${safeHero.replace(/\\/g, '\\\\').replace(/"/g, '%22')}")` : ''; $('detail-poster').src = core.safeUrl(apiData.image?.medium, 'https://placehold.co/210x295');
+                $('detail-title').textContent = apiData.name; $('detail-summary').innerHTML = sanitizeSummary(apiData.summary || 'Sin sinopsis.');
                 $('detail-status').textContent = apiData.status; $('detail-runtime-val').textContent = apiData.averageRuntime || apiData.runtime || 0;
-                $('detail-genres').innerHTML = (apiData.genres||[]).map(g=>`<span class="px-3 py-1 border border-white/20 bg-dark-900/50 rounded-full text-xs font-bold shadow-inner">${g}</span>`).join('');
+                $('detail-genres').innerHTML = (apiData.genres||[]).map(g=>`<span class="px-3 py-1 border border-white/20 bg-dark-900/50 rounded-full text-xs font-bold shadow-inner">${esc(g)}</span>`).join('');
 
                 const rCont = $('detail-rating-container');
                 if(isTracked) { 
@@ -1015,7 +1326,7 @@
                     aCont.innerHTML = `<button onclick="removeShow(${apiData.id})" class="bg-dark-800 text-red-400 border border-red-500/30 hover:bg-red-500 hover:text-white px-4 py-2 rounded-xl text-xs font-bold uppercase transition"><i class="ph-bold ph-trash"></i> Borrar</button>`;
                     $('detail-tracker-card').classList.remove('hidden'); $('detail-tracker-card').classList.add('flex');
                 } else {
-                    aCont.innerHTML = `<button onclick="addShow(${apiData.id}, '${apiData.name.replace(/'/g,"\\'")}', '${apiData.image?.medium||''}', ${apiData.averageRuntime||30})" class="bg-accent-purple text-white px-6 py-2.5 rounded-xl text-sm font-bold shadow-lg transition-transform hover:scale-105 active:scale-95"><i class="ph-bold ph-plus"></i> Seguir Serie</button>`;
+                    aCont.innerHTML = `<button type="button" onclick="addShow(${Number(apiData.id) || 0})" class="bg-accent-purple text-white px-6 py-2.5 rounded-xl text-sm font-bold shadow-lg transition-transform hover:scale-105 active:scale-95"><i class="ph-bold ph-plus"></i> Seguir Serie</button>`;
                     $('detail-tracker-card').classList.add('hidden'); $('detail-tracker-card').classList.remove('flex');
                 }
 
@@ -1058,8 +1369,8 @@
                         row.onclick = () => { if(isAired) openEpisodeModal(epId); }
 
                         row.innerHTML = `
-                            <div class="relative aspect-video bg-dark-900 border-b border-white/5"><img src="${ep.image?.medium || apiData.image?.medium || 'https://placehold.co/300x170/1F293F/ffffff'}" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent opacity-50 group-hover:opacity-20 transition-opacity"></div><div class="absolute top-2 left-2 bg-accent-purple/90 text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg backdrop-blur">T${String(ep.season).padStart(2,'0')}E${String(ep.number).padStart(2,'0')} <span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">• #${ep.globalNumber||'?'}</span></div>${count>0?`<div class="absolute top-2 right-2 bg-accent-emerald text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-lg">${count}x</div>`:''}</div>
-                            <div class="p-3 flex-1 flex flex-col pointer-events-none"><h4 class="font-bold text-xs line-clamp-2 mb-1 group-hover:text-accent-emerald transition-colors">${ep.name}</h4><p class="text-[9px] text-gray-400 font-bold uppercase mb-2">${ep.airdate ? new Date(ep.airdate).toLocaleDateString('es-ES') : 'Por anunciar'}</p></div>
+                            <div class="relative aspect-video bg-dark-900 border-b border-white/5"><img src="${safeImg(ep.image?.medium || apiData.image?.medium, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" loading="lazy" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent opacity-50 group-hover:opacity-20 transition-opacity"></div><div class="absolute top-2 left-2 bg-accent-purple/90 text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg backdrop-blur">T${String(ep.season).padStart(2,'0')}E${String(ep.number).padStart(2,'0')} <span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">• #${ep.globalNumber||'?'}</span></div>${count>0?`<div class="absolute top-2 right-2 bg-accent-emerald text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-lg">${count}x</div>`:''}</div>
+                            <div class="p-3 flex-1 flex flex-col pointer-events-none"><h4 class="font-bold text-xs line-clamp-2 mb-1 group-hover:text-accent-emerald transition-colors">${esc(ep.name)}</h4><p class="text-[9px] text-gray-400 font-bold uppercase mb-2">${ep.airdate ? new Date(ep.airdate).toLocaleDateString('es-ES') : 'Por anunciar'}</p></div>
                             <div class="mt-auto flex items-center justify-between border-t border-white/10 p-2 bg-dark-900/80" onclick="event.stopPropagation()">
                                 ${isTracked && isAired ? `<div class="flex items-center gap-1"><button onclick="updateEp('${apiData.id}', '${epId}', -1)" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs font-bold text-gray-300">-</button><span class="text-xs font-bold w-5 text-center">${count}</span><button onclick="updateEp('${apiData.id}', '${epId}', 1)" class="w-7 h-7 rounded-lg bg-accent-purple/20 hover:bg-accent-purple text-purple-300 hover:text-white flex items-center justify-center text-xs font-bold transition-colors">+</button></div>` : '<span class="text-[10px] text-gray-500 font-bold">No emitido</span>'}
                             </div>`;
@@ -1072,7 +1383,14 @@
             } catch(e) { showToast("Error al cargar la serie", "error"); closeDetailView(); }
         };
 
-        window.closeDetailView = () => { $('view-detail').classList.add('translate-x-full'); currentDetailShowId = null; if(unsubscribeShowComm) unsubscribeShowComm(); };
+        window.closeDetailView = () => {
+            detailLoadToken++; showCommunityToken++;
+            $('view-detail').classList.add('translate-x-full');
+            currentDetailShowId = null; currentDetailApiData = null;
+            if(unsubscribeShowComm) unsubscribeShowComm();
+            unsubscribeShowComm = null;
+            persistNavState();
+        };
         function renderDetailProgressUI() {
             if(!currentDetailShowId || !trackedShows[currentDetailShowId]) return;
             const data = trackedShows[currentDetailShowId]; const map = data.episodesWatched || {};
@@ -1085,16 +1403,24 @@
             if($('detail-progress-circle')) $('detail-progress-circle').style.strokeDashoffset = 282.7 - (282.7 * pct) / 100;
         }
 
-        window.addShow = async (id, name, img, runtime) => {
+        window.addShow = async (id) => {
             if(!user) return;
-            const showObj = { showId: id, name, image: img, runtime, status: 'planned', episodesWatched: {}, rating: 0, totalEpisodes: currentDetailEpisodesData.length };
-            trackedShows[id] = showObj; await setDoc(doc(db, 'users', user.uid, 'shows', id.toString()), showObj);
-            showToast("Serie añadida", "success"); openShowDetail(id); renderAvatarOptions();
+            const apiData = (currentDetailApiData && Number(currentDetailApiData.id) === Number(id)) ? currentDetailApiData : await fetchTVMaze(id);
+            if (!apiData) { showToast('No se pudo añadir la serie', 'error'); return; }
+            const showObj = { showId: Number(apiData.id), name: apiData.name, image: core.safeUrl(apiData.image?.medium, ''), runtime: apiData.averageRuntime || apiData.runtime || 30, status: 'planned', episodesWatched: {}, rating: 0, totalEpisodes: (apiData._embedded?.episodes || currentDetailEpisodesData).length };
+            try {
+                trackedShows[apiData.id] = showObj;
+                await setDoc(doc(db, 'users', user.uid, 'shows', String(apiData.id)), showObj);
+                showToast("Serie añadida", "success"); openShowDetail(apiData.id, { detailTab: currentDetailTab }); renderAvatarOptions();
+            } catch(e) { showToast('No se pudo guardar la serie', 'error'); }
         };
         window.removeShow = async (id) => {
             showConfirm("Borrar serie", "¿Seguro que deseas eliminar esta serie de tu librería?", async () => {
-                delete trackedShows[id]; await deleteDoc(doc(db, 'users', user.uid, 'shows', id.toString()));
-                showToast("Serie eliminada", "info"); closeDetailView(); if(currentActiveView==='library') renderLibrary(); renderAvatarOptions();
+                try {
+                    await deleteDoc(doc(db, 'users', user.uid, 'shows', id.toString()));
+                    delete trackedShows[id];
+                    showToast("Serie eliminada", "info"); closeDetailView(); if(currentActiveView==='library') renderLibrary(); renderAvatarOptions();
+                } catch(e) { showToast('No se pudo eliminar la serie', 'error'); }
             });
         };
 
@@ -1211,17 +1537,21 @@
 
         // --- Community / Show Comments & Heatmap ---
         function setupShowCommunity(showId) {
+            const myToken = ++showCommunityToken;
             const list = $('show-comments-list'); list.innerHTML = `<div class="spinner mx-auto my-10 border-t-accent-purple"></div>`;
             if(unsubscribeShowComm) unsubscribeShowComm();
+            unsubscribeShowComm = null;
 
             unsubscribeShowComm = onSnapshot(collection(db, 'artifacts', firebaseConfig.appId, 'public', 'data', `shows_comm_${showId}_comments`), (snapshot) => {
+                if (myToken !== showCommunityToken || String(currentDetailShowId) !== String(showId)) return;
                 const comments = []; snapshot.forEach(d => comments.push(d.data()));
                 comments.sort((a,b) => new Date(b.date) - new Date(a.date));
                 if(comments.length === 0) { list.innerHTML = `<p class="text-center text-gray-500 text-sm my-10">Sé el primero en comentar.</p>`; return; }
-                list.innerHTML = comments.map(c => `<div class="flex gap-3 bg-dark-900/60 p-3 rounded-xl border border-white/5"><div class="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-dark-800">${getAvatarHTML(c.userPhoto, c.userName)}</div><div class="flex-1 min-w-0"><div class="flex justify-between items-center mb-1"><h5 class="font-bold text-xs text-purple-300 truncate">${c.userName}</h5><span class="text-[9px] text-gray-500">${new Date(c.date).toLocaleDateString('es-ES')}</span></div><p class="text-xs text-gray-200 leading-relaxed">${c.text}</p></div></div>`).join('');
+                list.innerHTML = comments.map(c => `<div class="flex gap-3 bg-dark-900/60 p-3 rounded-xl border border-white/5"><div class="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-dark-800">${getAvatarHTML(c.userPhoto, c.userName)}</div><div class="flex-1 min-w-0"><div class="flex justify-between items-center mb-1"><h5 class="font-bold text-xs text-purple-300 truncate">${esc(c.userName)}</h5><span class="text-[9px] text-gray-500">${new Date(c.date).toLocaleDateString('es-ES')}</span></div><p class="text-xs text-gray-200 leading-relaxed">${esc(c.text)}</p></div></div>`).join('');
             });
 
             getDoc(doc(db, 'artifacts', firebaseConfig.appId, 'public', 'data', `shows_comm_global`, showId.toString())).then(docSnap => {
+                if (myToken !== showCommunityToken || String(currentDetailShowId) !== String(showId)) return;
                 if(docSnap.exists() && docSnap.data().count > 0) {
                     const avg = (docSnap.data().sum / docSnap.data().count) * 2;
                     $('detail-comm-val').innerText = isNaN(avg) ? "--" : avg.toFixed(1);
@@ -1231,6 +1561,7 @@
             });
 
             getDocs(collection(db, 'artifacts', firebaseConfig.appId, 'public', 'data', `shows_comm_${showId}_ratings`)).then(snap => {
+                if (myToken !== showCommunityToken || String(currentDetailShowId) !== String(showId)) return;
                 const ratingsMap = {};
                 snap.forEach(d => { ratingsMap[d.id] = d.data(); });
                 currentShowCommData = ratingsMap;
@@ -1320,18 +1651,19 @@
                 const topSimilar = scored.slice(0, 10).map(item => item.show);
 
                 loading.classList.add('hidden'); grid.classList.remove('hidden');
-                grid.innerHTML = topSimilar.map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${show.id})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${show.image?.medium||'https://placehold.co/210x295'}" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${show.rating?.average||'-'}</span></div></div><div class="p-3 bg-dark-800/80"><h3 class="font-bold text-sm line-clamp-1">${show.name}</h3></div></div>`).join('');
+                grid.innerHTML = topSimilar.map(show => `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group" onclick="openShowDetail(${Number(show.id) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(show.image?.medium)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute bottom-0 w-full p-3 bg-gradient-to-t from-dark-900 to-transparent flex justify-between"><span class="text-xs font-bold text-yellow-400 drop-shadow"><i class="ph-fill ph-star"></i> ${esc(show.rating?.average ?? '-')}</span></div></div><div class="p-3 bg-dark-800/80"><h3 class="font-bold text-sm line-clamp-1">${esc(show.name)}</h3></div></div>`).join('');
             } catch(e) { loading.classList.add('hidden'); }
         }
 
         // --- Episode Modal ---
         window.openEpisodeModal = async (epId) => {
+            const myToken = ++episodeLoadToken;
             currentModalEpId = epId; const ep = currentDetailEpisodesData.find(e => e.id.toString() === epId); if(!ep) return;
             const modal = $('ep-modal'); modal.classList.remove('translate-y-full');
 
-            $('ep-modal-title').textContent = ep.name; $('ep-modal-summary').innerHTML = ep.summary || 'Sin sinopsis.';
+            $('ep-modal-title').textContent = ep.name; $('ep-modal-summary').innerHTML = sanitizeSummary(ep.summary || 'Sin sinopsis.');
             $('ep-modal-badge').textContent = `Temporada ${ep.season} • Episodio ${ep.number} (#${ep.globalNumber||'?'})`;
-            $('ep-modal-img').src = ep.image?.original || ep.image?.medium || $('detail-hero-img').style.backgroundImage.slice(5, -2) || '';
+            $('ep-modal-img').src = core.safeUrl(ep.image?.original || ep.image?.medium || currentDetailApiData?.image?.original || currentDetailApiData?.image?.medium, '');
 
             const curIdx = currentDetailEpisodesData.findIndex(e => e.id.toString() === epId);
             const prevBtn = $('ep-modal-prev-btn'), nextBtn = $('ep-modal-next-btn');
@@ -1342,14 +1674,16 @@
 
             if(unsubscribeCurrentEpComm) unsubscribeCurrentEpComm();
             unsubscribeCurrentEpComm = onSnapshot(collection(db, 'artifacts', firebaseConfig.appId, 'public', 'data', `ep_${epId}_comments`), (snap) => {
+                if (myToken !== episodeLoadToken || String(currentModalEpId) !== String(epId)) return;
                 const list = $('ep-modal-comments-list'); const comments = []; snap.forEach(d => comments.push(d.data()));
                 comments.sort((a,b) => new Date(b.date) - new Date(a.date));
                 if(comments.length === 0) { list.innerHTML = `<p class="text-center text-gray-500 text-sm my-10">Sé el primero en comentar este episodio.</p>`; return; }
-                list.innerHTML = comments.map(c => `<div class="flex gap-3 bg-dark-900/60 p-3 rounded-xl border border-white/5"><div class="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-dark-800">${getAvatarHTML(c.userPhoto, c.userName)}</div><div class="flex-1 min-w-0"><div class="flex justify-between items-center mb-1"><h5 class="font-bold text-xs text-purple-300 truncate">${c.userName}</h5><span class="text-[9px] text-gray-500">${new Date(c.date).toLocaleDateString('es-ES')}</span></div><p class="text-xs text-gray-200 leading-relaxed">${c.text}</p></div></div>`).join('');
+                list.innerHTML = comments.map(c => `<div class="flex gap-3 bg-dark-900/60 p-3 rounded-xl border border-white/5"><div class="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-dark-800">${getAvatarHTML(c.userPhoto, c.userName)}</div><div class="flex-1 min-w-0"><div class="flex justify-between items-center mb-1"><h5 class="font-bold text-xs text-purple-300 truncate">${esc(c.userName)}</h5><span class="text-[9px] text-gray-500">${new Date(c.date).toLocaleDateString('es-ES')}</span></div><p class="text-xs text-gray-200 leading-relaxed">${esc(c.text)}</p></div></div>`).join('');
             });
 
             const rDocRef = doc(db, 'artifacts', firebaseConfig.appId, 'public', 'data', `shows_comm_${currentDetailShowId}_ratings`, epId.toString());
             const rDoc = await getDoc(rDocRef);
+            if (myToken !== episodeLoadToken) return;
             if(rDoc.exists()) {
                 const d = rDoc.data();
                 const avg = d.count > 0 ? (d.sum / d.count) * 2 : null;
@@ -1358,6 +1692,7 @@
 
             const userRatingRef = doc(db, 'users', user.uid, 'episode_ratings', epId.toString());
             const uRatingDoc = await getDoc(userRatingRef);
+            if (myToken !== episodeLoadToken) return;
             let userVal = uRatingDoc.exists() ? uRatingDoc.data().rating : 0;
 
             $('ep-modal-user-rating').querySelectorAll('.ph-star').forEach((s, i) => {
@@ -1400,7 +1735,12 @@
             });
         };
 
-        window.closeEpisodeModal = () => { $('ep-modal').classList.add('translate-y-full'); if(unsubscribeCurrentEpComm) unsubscribeCurrentEpComm(); };
+        window.closeEpisodeModal = () => {
+            episodeLoadToken++;
+            $('ep-modal').classList.add('translate-y-full');
+            if(unsubscribeCurrentEpComm) unsubscribeCurrentEpComm();
+            unsubscribeCurrentEpComm = null; currentModalEpId = null;
+        };
         window.postEpisodeComment = async () => {
             if(!user || !currentModalEpId) return; const input = $('ep-modal-comment-input'); const txt = input.value.trim(); if(!txt) return;
             const cId = Date.now().toString();
@@ -1409,29 +1749,36 @@
                     id: cId, userId: user.uid, userName: user.displayName || user.email.split('@')[0], userPhoto: user.photoURL || '', text: txt, date: new Date().toISOString()
                 });
                 input.value = '';
-            } catch(e) {}
+            } catch(e) { showToast('No se pudo comentar', 'error'); }
         };
 
         // --- Community Users & Public Profile ---
         function renderCommunity() {
+            setCommTab(currentCommunityTab, { persist: false });
             const fGrid = $('comm-following-grid'), sGrid = $('comm-search-grid');
             fGrid.innerHTML = ''; sGrid.innerHTML = '';
 
             const fList = Object.values(followingUsers);
             if(fList.length === 0) { fGrid.innerHTML = `<p class="text-gray-500 text-sm col-span-full">No sigues a nadie todavía. ¡Usa el buscador para encontrar amigos!</p>`; }
             else {
-                fList.forEach(u => {
-                    fGrid.innerHTML += `<div class="glass-card p-4 rounded-2xl flex items-center gap-4 cursor-pointer hover:scale-[1.02] transition-transform group" onclick="openPublicProfile('${u.uid}')"><div class="w-14 h-14 rounded-full overflow-hidden bg-dark-800 shrink-0 border border-white/10 group-hover:border-rose-400 transition-colors">${getAvatarHTML(u.photoURL, u.displayName)}</div><div class="flex-1 min-w-0"><h4 class="font-bold text-base truncate">${u.displayName}</h4><p class="text-xs text-accent-emerald">Siguiendo</p></div></div>`;
-                });
+                fGrid.innerHTML = fList.map(u => `<div class="glass-card p-4 rounded-2xl flex items-center gap-4 cursor-pointer hover:scale-[1.02] transition-transform group" onclick="openPublicProfile(decodeURIComponent('${encodeURIComponent(u.uid || '')}'))"><div class="w-14 h-14 rounded-full overflow-hidden bg-dark-800 shrink-0 border border-white/10 group-hover:border-rose-400 transition-colors">${getAvatarHTML(u.photoURL, u.displayName)}</div><div class="flex-1 min-w-0"><h4 class="font-bold text-base truncate">${esc(u.displayName)}</h4><p class="text-xs text-accent-emerald">Siguiendo</p></div></div>`).join('');
             }
             fetchPublicUsers();
         }
 
-        async function fetchPublicUsers() {
-            try {
-                const snap = await getDocs(collection(db, 'public_users'));
-                allPublicUsers = []; snap.forEach(d => { if(d.id !== user?.uid) allPublicUsers.push(d.data()); });
-            } catch(e){}
+        async function fetchPublicUsers(force = false) {
+            const fresh = Date.now() - publicUsersFetchedAt < 60000;
+            if (!force && fresh && allPublicUsers.length) return allPublicUsers;
+            if (publicUsersFetchPromise) return publicUsersFetchPromise;
+            publicUsersFetchPromise = (async () => {
+                try {
+                    const snap = await getDocs(collection(db, 'public_users'));
+                    allPublicUsers = []; snap.forEach(d => { if(d.id !== user?.uid) allPublicUsers.push(d.data()); });
+                    publicUsersFetchedAt = Date.now();
+                } catch(e){}
+                return allPublicUsers;
+            })();
+            try { return await publicUsersFetchPromise; } finally { publicUsersFetchPromise = null; }
         }
 
         $('community-search').addEventListener('input', (e) => {
@@ -1440,10 +1787,15 @@
             setCommTab('search');
             const matches = allPublicUsers.filter(u => u.displayName?.toLowerCase().includes(q));
             if(matches.length === 0) { sGrid.innerHTML = `<p class="text-gray-500 text-sm col-span-full">No se encontraron usuarios.</p>`; return; }
-            sGrid.innerHTML = matches.map(u => `<div class="glass-card p-4 rounded-2xl flex items-center gap-4 cursor-pointer hover:scale-[1.02] transition-transform group" onclick="openPublicProfile('${u.uid}')"><div class="w-14 h-14 rounded-full overflow-hidden bg-dark-800 shrink-0 border border-white/10 group-hover:border-blue-400 transition-colors">${getAvatarHTML(u.photoURL, u.displayName)}</div><div class="flex-1 min-w-0"><h4 class="font-bold text-base truncate">${u.displayName}</h4><p class="text-xs text-blue-400">Ver perfil</p></div></div>`).join('');
+            sGrid.innerHTML = matches.map(u => `<div class="glass-card p-4 rounded-2xl flex items-center gap-4 cursor-pointer hover:scale-[1.02] transition-transform group" onclick="openPublicProfile(decodeURIComponent('${encodeURIComponent(u.uid || '')}'))"><div class="w-14 h-14 rounded-full overflow-hidden bg-dark-800 shrink-0 border border-white/10 group-hover:border-blue-400 transition-colors">${getAvatarHTML(u.photoURL, u.displayName)}</div><div class="flex-1 min-w-0"><h4 class="font-bold text-base truncate">${esc(u.displayName)}</h4><p class="text-xs text-blue-400">Ver perfil</p></div></div>`).join('');
         });
 
-        window.setCommTab = (t) => {
+        window.setCommTab = (t, opts = {}) => {
+            if (!core.COMMUNITY_TABS.includes(t)) t = 'following';
+            currentCommunityTab = t;
+            if (opts.persist !== false) persistNavState();
+            $('tab-comm-following').setAttribute('aria-selected', t === 'following' ? 'true' : 'false');
+            $('tab-comm-search').setAttribute('aria-selected', t === 'search' ? 'true' : 'false');
             if(t === 'following') {
                 $('tab-comm-following').className = "text-rose-400 font-bold border-b-2 border-rose-400 pb-2 px-2 transition-colors";
                 $('tab-comm-search').className = "text-gray-400 hover:text-white pb-2 px-2 transition-colors";
@@ -1456,11 +1808,13 @@
         };
 
         window.openPublicProfile = async (uid) => {
+            const myToken = ++publicProfileToken;
             $('view-public-profile').classList.remove('translate-x-full');
             $('pub-profile-content').classList.add('hidden'); $('pub-profile-loading').classList.remove('hidden');
 
             try {
                 const uDoc = await getDoc(doc(db, 'public_users', uid));
+                if (myToken !== publicProfileToken) return;
                 const uData = uDoc.exists() ? uDoc.data() : { displayName: 'Usuario' };
                 $('pub-name').innerText = uData.displayName; $('pub-name-short').innerText = uData.displayName;
                 $('pub-avatar').innerHTML = getAvatarHTML(uData.photoURL, uData.displayName);
@@ -1470,17 +1824,24 @@
                 fBtn.className = isFollowing ? "px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg transition-transform hover:scale-105 active:scale-95 bg-red-500/20 text-red-400 border border-red-500/30" : "px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg transition-transform hover:scale-105 active:scale-95 bg-rose-500 text-white";
                 fBtn.innerText = isFollowing ? "Dejar de seguir" : "Seguir";
                 fBtn.onclick = async () => {
-                    if(isFollowing) {
-                        delete followingUsers[uid]; await deleteDoc(doc(db, 'users', user.uid, 'following', uid));
-                        fBtn.className = "px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg transition-transform hover:scale-105 active:scale-95 bg-rose-500 text-white"; fBtn.innerText = "Seguir";
-                    } else {
-                        followingUsers[uid] = uData; await setDoc(doc(db, 'users', user.uid, 'following', uid), uData);
-                        fBtn.className = "px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg transition-transform hover:scale-105 active:scale-95 bg-red-500/20 text-red-400 border border-red-500/30"; fBtn.innerText = "Dejar de seguir";
-                    }
-                    renderCommunity();
+                    fBtn.disabled = true;
+                    try {
+                        if(isFollowing) {
+                            await deleteDoc(doc(db, 'users', user.uid, 'following', uid));
+                            delete followingUsers[uid];
+                            fBtn.className = "px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg transition-transform hover:scale-105 active:scale-95 bg-rose-500 text-white"; fBtn.innerText = "Seguir";
+                        } else {
+                            await setDoc(doc(db, 'users', user.uid, 'following', uid), uData);
+                            followingUsers[uid] = uData;
+                            fBtn.className = "px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg transition-transform hover:scale-105 active:scale-95 bg-red-500/20 text-red-400 border border-red-500/30"; fBtn.innerText = "Dejar de seguir";
+                        }
+                        renderCommunity();
+                    } catch(e) { showToast('No se pudo actualizar el seguimiento', 'error'); }
+                    finally { fBtn.disabled = false; }
                 };
 
                 const showsSnap = await getDocs(collection(db, 'users', uid, 'shows'));
+                if (myToken !== publicProfileToken) return;
                 let shows = []; showsSnap.forEach(d => shows.push(d.data()));
 
                 let eCount = 0, tMins = 0;
@@ -1499,14 +1860,14 @@
                         const map = s.episodesWatched || {}; const wCount = Object.keys(map).filter(k=>map[k]>0).length;
                         const tot = s.totalEpisodes || 1; const pct = Math.min(Math.round((wCount/tot)*100), 100);
                         const isMineTracked = trackedShows[s.showId] !== undefined;
-                        grid.innerHTML += `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group flex flex-col relative" onclick="openShowDetail(${s.showId})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${s.image||'https://placehold.co/210x295'}" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-dark-900/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">${isMineTracked ? '<span class="bg-accent-emerald text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1"><i class="ph-bold ph-eye"></i> Ver mi progreso</span>' : '<span class="bg-accent-purple text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1"><i class="ph-bold ph-plus"></i> Añadir Serie</span>'}</div></div><div class="h-1.5 w-full bg-dark-900"><div class="h-full bg-accent-purple" style="width:${pct}%"></div></div><div class="p-3 bg-dark-800/50"><h3 class="font-bold text-sm line-clamp-1">${s.name}</h3><span class="text-[10px] text-gray-400">${pct}% completado por ${uData.displayName}</span></div></div>`;
+                        grid.innerHTML += `<div class="glass-card rounded-2xl overflow-hidden cursor-pointer group flex flex-col relative" onclick="openShowDetail(${Number(s.showId) || 0})"><div class="relative aspect-[2/3] bg-dark-800"><img src="${safeImg(s.image)}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform"><div class="absolute inset-0 bg-dark-900/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">${isMineTracked ? '<span class="bg-accent-emerald text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1"><i class="ph-bold ph-eye"></i> Ver mi progreso</span>' : '<span class="bg-accent-purple text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1"><i class="ph-bold ph-plus"></i> Añadir Serie</span>'}</div></div><div class="h-1.5 w-full bg-dark-900"><div class="h-full bg-accent-purple" style="width:${pct}%"></div></div><div class="p-3 bg-dark-800/50"><h3 class="font-bold text-sm line-clamp-1">${esc(s.name)}</h3><span class="text-[10px] text-gray-400">${pct}% completado por ${esc(uData.displayName)}</span></div></div>`;
                     });
                 }
                 $('pub-profile-loading').classList.add('hidden'); $('pub-profile-content').classList.remove('hidden');
             } catch(e) { $('pub-profile-loading').classList.add('hidden'); }
         };
 
-        window.closePublicProfile = () => { $('view-public-profile').classList.add('translate-x-full'); };
+        window.closePublicProfile = () => { publicProfileToken++; $('view-public-profile').classList.add('translate-x-full'); };
 
         init();
     </script>
