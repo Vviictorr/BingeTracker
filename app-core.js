@@ -8,7 +8,7 @@
 (function (global) {
     'use strict';
 
-    var APP_VERSION = 'v3 · 11 dic 2026';
+    var APP_VERSION = 'v4 · 11 dic 2026';
     var NAV_VIEWS = ['dashboard', 'library', 'search', 'community', 'profile'];
     var LIBRARY_FILTERS = ['all', 'watching', 'planned', 'completed', 'dropped'];
     var LIBRARY_SORTS = ['name', 'progress', 'rating', 'episodes'];
@@ -51,6 +51,17 @@
         return Number.isFinite(n) ? n : fallback;
     }
 
+    // Ids de episodio: numéricos de TVMaze o manuales «manual-<... >» (Ronda 4).
+    function isManualEpisodeId(value) {
+        return typeof value === 'string' && /^manual-[A-Za-z0-9_-]{1,64}$/.test(value);
+    }
+
+    function normalizeEpisodeId(value) {
+        if (isManualEpisodeId(value)) return value;
+        var n = Number(value);
+        return Number.isSafeInteger(n) && n > 0 ? n : null;
+    }
+
     function normalizeNavState(raw) {
         var state = raw && typeof raw === 'object' ? raw : {};
         var detailShowId = Number(state.detailShowId);
@@ -64,7 +75,7 @@
             communityTab: COMMUNITY_TABS.indexOf(state.communityTab) >= 0 ? state.communityTab : 'following',
             detailShowId: Number.isSafeInteger(detailShowId) && detailShowId > 0 ? detailShowId : null,
             detailTab: DETAIL_TABS.indexOf(state.detailTab) >= 0 ? state.detailTab : 'eps',
-            detailEpisodeId: Number.isSafeInteger(Number(state.detailEpisodeId)) && Number(state.detailEpisodeId) > 0 ? Number(state.detailEpisodeId) : null,
+            detailEpisodeId: normalizeEpisodeId(state.detailEpisodeId),
             publicProfileUid: typeof state.publicProfileUid === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(state.publicProfileUid) ? state.publicProfileUid : null,
             updatedAt: finiteNumber(state.updatedAt, 0)
         };
@@ -180,6 +191,404 @@
         return result;
     }
 
+    // --- Ronda 4: episodios manuales y actualización desde TVMaze ---
+    // TVMaze a veces tarda en publicar episodios (p. ej. Sendokai T3) y el
+    // usuario no puede editarlo allí. Los episodios manuales viven en un
+    // campo opcional nuevo `customEpisodes` del documento de la serie.
+    function sanitizeCustomEpisode(raw) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+        if (!isManualEpisodeId(raw.id)) return null;
+        var season = Math.floor(finiteNumber(raw.season, -1));
+        var number = Math.floor(finiteNumber(raw.number, 0));
+        if (season < 0 || season > 100 || number < 1 || number > 10000) return null;
+        var airdate = typeof raw.airdate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.airdate) ? raw.airdate : '';
+        if (airdate) {
+            var parsed = new Date(airdate + 'T12:00:00');
+            if (isNaN(parsed.getTime())) airdate = '';
+        }
+        return {
+            id: raw.id,
+            season: season,
+            number: number,
+            name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 300) : 'Episodio ' + number,
+            airdate: airdate
+        };
+    }
+
+    function sanitizeCustomEpisodes(raw) {
+        if (!Array.isArray(raw)) return [];
+        var byId = {};
+        var bySeasonNumber = {};
+        var result = [];
+        raw.forEach(function (item) {
+            var ep = sanitizeCustomEpisode(item);
+            if (!ep || byId[ep.id]) return;
+            var key = ep.season + ':' + ep.number;
+            if (bySeasonNumber[key]) return;
+            byId[ep.id] = true;
+            bySeasonNumber[key] = true;
+            result.push(ep);
+        });
+        return result.sort(compareEpisodes);
+    }
+
+    function compareEpisodes(a, b) {
+        var seasonDiff = finiteNumber(a && a.season, 0) - finiteNumber(b && b.season, 0);
+        if (seasonDiff) return seasonDiff;
+        var aNumber = a && a.number != null ? finiteNumber(a.number, 999999) : 999999;
+        var bNumber = b && b.number != null ? finiteNumber(b.number, 999999) : 999999;
+        if (aNumber !== bNumber) return aNumber - bNumber;
+        return String((a && a.airdate) || '').localeCompare(String((b && b.airdate) || ''));
+    }
+
+    function episodeSeasonNumberKey(ep) {
+        if (!ep || ep.number == null) return null;
+        return finiteNumber(ep.season, 0) + ':' + finiteNumber(ep.number, 0);
+    }
+
+    // Manuales que TVMaze ya publica con la misma temporada+número: quedan
+    // ocultos (no se borran; si TVMaze retirara el episodio, reaparecen).
+    function findSupersededCustomEpisodes(apiEpisodes, customEpisodes) {
+        var apiKeys = {};
+        (Array.isArray(apiEpisodes) ? apiEpisodes : []).forEach(function (ep) {
+            var key = episodeSeasonNumberKey(ep);
+            if (key) apiKeys[key] = ep;
+        });
+        return sanitizeCustomEpisodes(customEpisodes).filter(function (ep) {
+            return !!apiKeys[episodeSeasonNumberKey(ep)];
+        }).map(function (ep) {
+            return { custom: ep, apiEpisode: apiKeys[episodeSeasonNumberKey(ep)] };
+        });
+    }
+
+    // Lista única para la interfaz: TVMaze + manuales visibles, ordenada.
+    function mergeEpisodes(apiEpisodes, customEpisodes) {
+        var api = (Array.isArray(apiEpisodes) ? apiEpisodes : []).filter(function (ep) {
+            return ep && typeof ep === 'object' && normalizeEpisodeId(ep.id) !== null;
+        });
+        var supersededIds = {};
+        findSupersededCustomEpisodes(api, customEpisodes).forEach(function (pair) {
+            supersededIds[pair.custom.id] = true;
+        });
+        var manual = sanitizeCustomEpisodes(customEpisodes)
+            .filter(function (ep) { return !supersededIds[ep.id]; })
+            .map(function (ep) {
+                return { id: ep.id, season: ep.season, number: ep.number, name: ep.name, airdate: ep.airdate || null, summary: '', image: null, isCustom: true };
+            });
+        return api.concat(manual).sort(compareEpisodes);
+    }
+
+    // Si un manual queda sustituido por TVMaze, su «visto» pasa al episodio
+    // de TVMaze (se conserva el mayor contador; nunca se pierde progreso).
+    function migrateWatchedForSuperseded(episodesWatched, apiEpisodes, customEpisodes) {
+        var map = {};
+        if (episodesWatched && typeof episodesWatched === 'object' && !Array.isArray(episodesWatched)) {
+            Object.keys(episodesWatched).forEach(function (key) { map[key] = episodesWatched[key]; });
+        }
+        var changed = false;
+        findSupersededCustomEpisodes(apiEpisodes, customEpisodes).forEach(function (pair) {
+            var manualCount = Math.floor(finiteNumber(map[pair.custom.id], 0));
+            var apiKey = String(pair.apiEpisode.id);
+            var apiCount = Math.floor(finiteNumber(map[apiKey], 0));
+            if (manualCount > apiCount) {
+                map[apiKey] = manualCount;
+                changed = true;
+            }
+        });
+        return { episodesWatched: map, changed: changed };
+    }
+
+    function isAiredEpisode(ep, now) {
+        if (!ep) return false;
+        var current = now instanceof Date ? now : new Date();
+        if (ep.airstamp) {
+            var stamp = Date.parse(ep.airstamp);
+            if (Number.isFinite(stamp)) return stamp <= current.getTime();
+        }
+        var parts = parseAirdateParts(ep.airdate);
+        if (!parts) return false;
+        // Sin hora: cuenta como emitido si su día ya llegó (hora local),
+        // sin el desfase de parsear la fecha como UTC.
+        var today = Date.UTC(current.getFullYear(), current.getMonth(), current.getDate());
+        return Date.UTC(parts.year, parts.month - 1, parts.day) <= today;
+    }
+
+    // Episodios emitidos que no estaban en la comprobación anterior. Sin
+    // comprobación anterior (null) se crea la base en silencio: [].
+    function findNewAiredEpisodes(previousAiredIds, episodes, now) {
+        if (!Array.isArray(previousAiredIds)) return [];
+        var known = {};
+        previousAiredIds.forEach(function (id) { known[String(id)] = true; });
+        return (Array.isArray(episodes) ? episodes : []).filter(function (ep) {
+            return ep && isAiredEpisode(ep, now) && !known[String(ep.id)];
+        });
+    }
+
+    var REFRESH_INTERVAL_MS = 18 * 60 * 60 * 1000; // como mucho, cada 18 h por serie
+
+    function shouldRefreshShow(lastCheckedAt, now, force) {
+        if (force) return true;
+        var last = finiteNumber(lastCheckedAt, 0);
+        var current = now instanceof Date ? now.getTime() : finiteNumber(now, Date.now());
+        return !last || current - last >= REFRESH_INTERVAL_MS;
+    }
+
+    // Qué campos guardados hay que actualizar con los datos frescos de
+    // TVMaze. Solo devuelve los que cambian; totalEpisodes cuenta también
+    // los manuales visibles para que el progreso de biblioteca cuadre.
+    function computeShowRefresh(storedShow, apiData, customEpisodes) {
+        var stored = storedShow && typeof storedShow === 'object' ? storedShow : {};
+        if (!apiData || typeof apiData !== 'object') return { updates: {}, totalEpisodes: finiteNumber(stored.totalEpisodes, 0), mergedEpisodes: [] };
+        var apiEpisodes = apiData._embedded && Array.isArray(apiData._embedded.episodes) ? apiData._embedded.episodes : [];
+        var merged = mergeEpisodes(apiEpisodes, customEpisodes != null ? customEpisodes : stored.customEpisodes);
+        var updates = {};
+        if (finiteNumber(stored.totalEpisodes, -1) !== merged.length) updates.totalEpisodes = merged.length;
+        if (typeof apiData.name === 'string' && apiData.name.trim() && stored.name !== apiData.name) updates.name = apiData.name.slice(0, 300);
+        var image = safeUrl(apiData.image && apiData.image.medium, '');
+        if (image && stored.image !== image) updates.image = image;
+        var runtime = Math.min(1000, Math.max(1, finiteNumber(apiData.averageRuntime || apiData.runtime, 0)));
+        if (runtime > 1 && finiteNumber(stored.runtime, 0) !== runtime) updates.runtime = runtime;
+        return { updates: updates, totalEpisodes: merged.length, mergedEpisodes: merged };
+    }
+
+    // --- Ronda 4 (ampliación): próximos estrenos bien fechados ---
+    // TVMaze da airstamp (instante real con zona) en muchos episodios; si no,
+    // airdate + airtime en la zona de la cadena/plataforma. Parsear
+    // «2026-12-11» con new Date() lo interpreta en UTC y desplaza el día:
+    // aquí las fechas sin hora se tratan como día de calendario, sin desfase.
+    function parseAirdateParts(value) {
+        var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+        if (!match) return null;
+        var parts = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+        var check = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+        if (check.getUTCFullYear() !== parts.year || check.getUTCMonth() !== parts.month - 1 || check.getUTCDate() !== parts.day) return null;
+        return parts;
+    }
+
+    function isValidTimeZone(timeZone) {
+        if (!timeZone || typeof timeZone !== 'string') return false;
+        try { new Intl.DateTimeFormat('es-ES', { timeZone: timeZone }); return true; } catch (e) { return false; }
+    }
+
+    function showTimeZone(apiData) {
+        if (!apiData || typeof apiData !== 'object') return null;
+        var candidates = [
+            apiData.network && apiData.network.country && apiData.network.country.timezone,
+            apiData.webChannel && apiData.webChannel.country && apiData.webChannel.country.timezone
+        ];
+        for (var i = 0; i < candidates.length; i++) {
+            if (isValidTimeZone(candidates[i])) return candidates[i];
+        }
+        return null;
+    }
+
+    // Instante UTC de una hora de pared (airdate+airtime) en una zona dada.
+    function zonedWallTimeToUtc(parts, hour, minute, timeZone) {
+        var guess = Date.UTC(parts.year, parts.month - 1, parts.day, hour, minute);
+        if (!isValidTimeZone(timeZone)) return guess;
+        for (var i = 0; i < 2; i++) {
+            var seen = {};
+            new Intl.DateTimeFormat('en-US', {
+                timeZone: timeZone, hourCycle: 'h23',
+                year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'
+            }).formatToParts(new Date(guess)).forEach(function (part) { seen[part.type] = Number(part.value); });
+            var seenAsUtc = Date.UTC(seen.year, seen.month - 1, seen.day, seen.hour % 24, seen.minute, seen.second);
+            var wantedAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day, hour, minute);
+            var diff = wantedAsUtc - seenAsUtc;
+            if (!diff) break;
+            guess += diff;
+        }
+        return guess;
+    }
+
+    // { timestamp, hasTime, airdate } o null si el episodio no tiene fecha.
+    // Sin hora conocida, timestamp = mediodía UTC del día (solo para ordenar;
+    // el día de calendario manda en la agrupación, ver dayDiff).
+    function episodeAirInfo(ep, apiData) {
+        if (!ep || typeof ep !== 'object') return null;
+        if (ep.airstamp) {
+            var stamp = Date.parse(ep.airstamp);
+            if (Number.isFinite(stamp)) return { timestamp: stamp, hasTime: true, airdate: typeof ep.airdate === 'string' ? ep.airdate : null };
+        }
+        var parts = parseAirdateParts(ep.airdate);
+        if (!parts) return null;
+        var timeMatch = /^(\d{1,2}):(\d{2})/.exec(String(ep.airtime || ''));
+        if (timeMatch) {
+            var hour = Number(timeMatch[1]);
+            var minute = Number(timeMatch[2]);
+            if (hour <= 23 && minute <= 59) {
+                return { timestamp: zonedWallTimeToUtc(parts, hour, minute, showTimeZone(apiData)), hasTime: true, airdate: ep.airdate };
+            }
+        }
+        return { timestamp: Date.UTC(parts.year, parts.month - 1, parts.day, 12), hasTime: false, airdate: ep.airdate };
+    }
+
+    function localDateKey(timestamp, timeZone) {
+        var options = { year: 'numeric', month: '2-digit', day: '2-digit' };
+        if (isValidTimeZone(timeZone)) options.timeZone = timeZone;
+        var seen = {};
+        new Intl.DateTimeFormat('en-US', options).formatToParts(new Date(timestamp)).forEach(function (part) {
+            seen[part.type] = part.value;
+        });
+        return seen.year + '-' + seen.month + '-' + seen.day;
+    }
+
+    function dateKeyToUtcDay(key) {
+        var parts = parseAirdateParts(key);
+        return parts ? Date.UTC(parts.year, parts.month - 1, parts.day) / 86400000 : null;
+    }
+
+    // Días de calendario entre hoy y el estreno, en la zona del usuario.
+    // Con hora se usa el día local del instante; sin hora, el propio airdate.
+    function episodeDayDiff(info, now, timeZone) {
+        if (!info) return null;
+        var nowDate = now instanceof Date ? now : new Date(now == null ? Date.now() : now);
+        var todayKey = localDateKey(nowDate.getTime(), timeZone);
+        var epKey = info.hasTime ? localDateKey(info.timestamp, timeZone) : info.airdate;
+        var diff = dateKeyToUtcDay(epKey) - dateKeyToUtcDay(todayKey);
+        return Number.isFinite(diff) ? diff : null;
+    }
+
+    function countdownLabel(dayDiff) {
+        if (dayDiff == null) return '';
+        if (dayDiff <= 0) return 'Hoy';
+        if (dayDiff === 1) return 'Mañana';
+        if (dayDiff < 7) return 'en ' + dayDiff + ' días';
+        if (dayDiff < 14) return 'en 1 semana';
+        if (dayDiff < 30) return 'en ' + Math.round(dayDiff / 7) + ' semanas';
+        if (dayDiff < 60) return 'en 1 mes';
+        return 'en ' + Math.round(dayDiff / 30) + ' meses';
+    }
+
+    function upcomingBucketKey(dayDiff) {
+        if (dayDiff <= 0) return 'today';
+        if (dayDiff === 1) return 'tomorrow';
+        if (dayDiff <= 7) return 'week';
+        return 'later';
+    }
+
+    var UPCOMING_BUCKETS = [
+        { key: 'today', label: 'Hoy' },
+        { key: 'tomorrow', label: 'Mañana' },
+        { key: 'week', label: 'Esta semana' },
+        { key: 'later', label: 'Más adelante' }
+    ];
+
+    function episodeCode(ep) {
+        return 'T' + finiteNumber(ep && ep.season, 0) + 'E' + finiteNumber(ep && ep.number, 0);
+    }
+
+    // «T3E1–E3» si son consecutivos de la misma temporada; si no, el primero.
+    function episodeRangeLabel(episodes) {
+        var eps = (Array.isArray(episodes) ? episodes : []).slice().sort(compareEpisodes);
+        if (!eps.length) return '';
+        if (eps.length === 1) return episodeCode(eps[0]);
+        var first = eps[0];
+        var last = eps[eps.length - 1];
+        var consecutive = eps.every(function (ep, index) {
+            return finiteNumber(ep.season, 0) === finiteNumber(first.season, 0)
+                && finiteNumber(ep.number, 0) === finiteNumber(first.number, 0) + index;
+        });
+        if (consecutive) return 'T' + finiteNumber(first.season, 0) + 'E' + finiteNumber(first.number, 0) + '–E' + finiteNumber(last.number, 0);
+        return episodeCode(first) + ' y ' + (eps.length - 1) + ' más';
+    }
+
+    // Construye las tarjetas de próximos estrenos agrupadas por tramo.
+    // entries: [{ showId, showName, img, status, apiData, episodes (ya
+    // mezclados con manuales), episodesWatched }]. Incluye los de hoy,
+    // agrupa varios episodios de la misma serie el mismo día en una tarjeta
+    // y calcula cuántos anteriores quedan por ver. Sin series abandonadas.
+    function buildUpcomingGroups(entries, now, timeZone) {
+        var nowDate = now instanceof Date ? now : new Date(now == null ? Date.now() : now);
+        var cards = [];
+        (Array.isArray(entries) ? entries : []).forEach(function (entry) {
+            if (!entry || entry.status === 'dropped') return;
+            var episodes = (Array.isArray(entry.episodes) ? entry.episodes : []).slice().sort(compareEpisodes);
+            var watched = entry.episodesWatched && typeof entry.episodesWatched === 'object' ? entry.episodesWatched : {};
+            var byDay = {};
+            var dayOrder = [];
+            episodes.forEach(function (ep) {
+                var info = episodeAirInfo(ep, entry.apiData);
+                if (!info) return;
+                var dayDiff = episodeDayDiff(info, nowDate, timeZone);
+                if (dayDiff == null || dayDiff < 0) return;
+                var dayKey = info.hasTime ? localDateKey(info.timestamp, timeZone) : info.airdate;
+                if (!byDay[dayKey]) { byDay[dayKey] = { dayDiff: dayDiff, items: [] }; dayOrder.push(dayKey); }
+                byDay[dayKey].items.push({ ep: ep, info: info });
+            });
+            dayOrder.forEach(function (dayKey) {
+                var group = byDay[dayKey];
+                group.items.sort(function (a, b) {
+                    return a.info.timestamp - b.info.timestamp || compareEpisodes(a.ep, b.ep);
+                });
+                var eps = group.items.map(function (item) { return item.ep; });
+                var first = group.items[0];
+                // Anteriores ya emitidos (antes de hoy) sin ver: para ponerse al día.
+                var pendingBefore = episodes.filter(function (ep) {
+                    if (compareEpisodes(ep, eps[0]) >= 0) return false;
+                    if (Number(watched[String(ep.id)]) > 0) return false;
+                    var info = episodeAirInfo(ep, entry.apiData);
+                    if (!info) return false;
+                    var diff = episodeDayDiff(info, nowDate, timeZone);
+                    return diff != null && diff < 0;
+                }).length;
+                cards.push({
+                    showId: entry.showId,
+                    showName: entry.showName,
+                    img: entry.img || '',
+                    episodes: eps,
+                    firstEpisode: eps[0],
+                    episodeCount: eps.length,
+                    rangeLabel: episodeRangeLabel(eps),
+                    timestamp: first.info.timestamp,
+                    hasTime: first.info.hasTime,
+                    airdate: first.info.airdate,
+                    dayKey: dayKey,
+                    dayDiff: group.dayDiff,
+                    countdown: countdownLabel(group.dayDiff),
+                    bucket: upcomingBucketKey(group.dayDiff),
+                    isSeasonPremiere: eps.some(function (ep) { return finiteNumber(ep.number, 0) === 1; }),
+                    hasManual: eps.some(function (ep) { return !!ep.isCustom; }),
+                    pendingBefore: pendingBefore
+                });
+            });
+        });
+        cards.sort(function (a, b) {
+            return a.dayDiff - b.dayDiff
+                || a.timestamp - b.timestamp
+                || String(a.showName || '').localeCompare(String(b.showName || ''), 'es')
+                || compareEpisodes(a.firstEpisode, b.firstEpisode);
+        });
+        return UPCOMING_BUCKETS.map(function (bucket) {
+            return {
+                key: bucket.key,
+                label: bucket.label,
+                cards: cards.filter(function (card) { return card.bucket === bucket.key; })
+            };
+        }).filter(function (group) { return group.cards.length > 0; });
+    }
+
+    // Ejecuta fn sobre items con concurrencia limitada, conservando el
+    // orden. Si fn rechaza, ese hueco queda null y el resto sigue.
+    function mapWithConcurrency(items, limit, fn) {
+        var list = Array.isArray(items) ? items : [];
+        var max = Math.max(1, Math.floor(finiteNumber(limit, 3)));
+        var results = new Array(list.length);
+        var nextIndex = 0;
+        function worker() {
+            if (nextIndex >= list.length) return Promise.resolve();
+            var index = nextIndex++;
+            return Promise.resolve()
+                .then(function () { return fn(list[index], index); })
+                .then(function (value) { results[index] = value; })
+                .catch(function () { results[index] = null; })
+                .then(worker);
+        }
+        var workers = [];
+        for (var i = 0; i < Math.min(max, list.length); i++) workers.push(worker());
+        return Promise.all(workers).then(function () { return results; });
+    }
+
     function sanitizeShow(raw) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
         var showId = Number(raw.showId);
@@ -187,12 +596,12 @@
         var episodesWatched = {};
         if (raw.episodesWatched && typeof raw.episodesWatched === 'object' && !Array.isArray(raw.episodesWatched)) {
             Object.keys(raw.episodesWatched).forEach(function (episodeId) {
-                if (!/^\d+$/.test(episodeId)) return;
+                if (!/^\d+$/.test(episodeId) && !isManualEpisodeId(episodeId)) return;
                 var count = Math.floor(finiteNumber(raw.episodesWatched[episodeId], 0));
                 if (count > 0 && count <= 1000) episodesWatched[episodeId] = count;
             });
         }
-        return {
+        var show = {
             showId: showId,
             name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.slice(0, 300) : 'Serie ' + showId,
             image: safeUrl(raw.image, ''),
@@ -202,13 +611,17 @@
             rating: Math.min(5, Math.max(0, finiteNumber(raw.rating, 0))),
             totalEpisodes: Math.min(100000, Math.max(0, Math.floor(finiteNumber(raw.totalEpisodes, 0))))
         };
+        // Solo si la copia trae la sección: una copia antigua sin
+        // customEpisodes no debe borrar los manuales al fusionar.
+        if (Array.isArray(raw.customEpisodes)) show.customEpisodes = sanitizeCustomEpisodes(raw.customEpisodes);
+        return show;
     }
 
     function sanitizeEpisodeRating(raw, fallbackId) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-        var episodeId = Number(raw.episodeId != null ? raw.episodeId : (raw.epId != null ? raw.epId : fallbackId));
+        var episodeId = normalizeEpisodeId(raw.episodeId != null ? raw.episodeId : (raw.epId != null ? raw.epId : fallbackId));
         var rating = finiteNumber(raw.rating, 0);
-        if (!Number.isSafeInteger(episodeId) || episodeId <= 0 || rating <= 0) return null;
+        if (episodeId === null || rating <= 0) return null;
         return { episodeId: episodeId, rating: Math.min(5, Math.max(0, rating)) };
     }
 
@@ -243,7 +656,11 @@
         var byId = {};
         source.forEach(function (item) {
             var show = sanitizeShow(item);
-            if (show) byId[String(show.showId)] = show;
+            if (!show) return;
+            // En copias v3+ la ausencia de manuales significa «ninguno»;
+            // en copias antiguas significa «no tocar los que haya».
+            if (finiteNumber(raw.version, 1) >= 3 && !Array.isArray(show.customEpisodes)) show.customEpisodes = [];
+            byId[String(show.showId)] = show;
         });
         var settings = raw.settings && typeof raw.settings === 'object' && !Array.isArray(raw.settings) ? raw.settings : {};
         var history = Array.isArray(settings.history) ? settings.history.filter(function (h) {
@@ -252,7 +669,7 @@
             return {
                 showId: Number(h.showId),
                 showName: typeof h.showName === 'string' ? h.showName.slice(0, 300) : '',
-                epId: /^\d+$/.test(String(h.epId)) ? Number(h.epId) : h.epId,
+                epId: normalizeEpisodeId(h.epId) !== null ? normalizeEpisodeId(h.epId) : h.epId,
                 epName: typeof h.epName === 'string' ? h.epName.slice(0, 300) : '',
                 s: finiteNumber(h.s, 0),
                 e: finiteNumber(h.e, 0),
@@ -309,7 +726,7 @@
         var settings = data.settings && typeof data.settings === 'object' ? data.settings : {};
         return validateBackupData({
             format: 'bingetracker-backup',
-            version: 2,
+            version: 3,
             exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : new Date().toISOString(),
             shows: data.shows || [],
             settings: {
@@ -350,6 +767,24 @@
         showProgress: showProgress,
         filterAndSortShows: filterAndSortShows,
         sanitizeShow: sanitizeShow,
+        isManualEpisodeId: isManualEpisodeId,
+        normalizeEpisodeId: normalizeEpisodeId,
+        sanitizeCustomEpisode: sanitizeCustomEpisode,
+        sanitizeCustomEpisodes: sanitizeCustomEpisodes,
+        mergeEpisodes: mergeEpisodes,
+        findSupersededCustomEpisodes: findSupersededCustomEpisodes,
+        migrateWatchedForSuperseded: migrateWatchedForSuperseded,
+        findNewAiredEpisodes: findNewAiredEpisodes,
+        shouldRefreshShow: shouldRefreshShow,
+        computeShowRefresh: computeShowRefresh,
+        REFRESH_INTERVAL_MS: REFRESH_INTERVAL_MS,
+        episodeAirInfo: episodeAirInfo,
+        episodeDayDiff: episodeDayDiff,
+        countdownLabel: countdownLabel,
+        episodeRangeLabel: episodeRangeLabel,
+        buildUpcomingGroups: buildUpcomingGroups,
+        mapWithConcurrency: mapWithConcurrency,
+        isAiredEpisode: isAiredEpisode,
         normalizeContentLanguage: normalizeContentLanguage,
         detectSourceLanguage: detectSourceLanguage,
         shouldTranslateContent: shouldTranslateContent,

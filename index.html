@@ -102,6 +102,34 @@
         </div>
     </div>
 
+    <div id="custom-ep-modal" class="fixed inset-0 z-[160] bg-dark-900/80 backdrop-blur-sm flex items-center justify-center hidden" role="dialog" aria-modal="true" aria-labelledby="custom-ep-title">
+        <div class="glass-card p-6 rounded-2xl w-[92%] max-w-md">
+            <h3 class="text-xl font-bold mb-2 text-white" id="custom-ep-title">Añadir episodio manual</h3>
+            <p class="text-gray-400 mb-4 text-sm leading-relaxed">Para episodios que TVMaze aún no ha publicado. Se guarda en tu cuenta, cuenta para tu progreso y puedes marcarlo y valorarlo igual que los demás. Cuando TVMaze lo publique con la misma temporada y número, no se duplicará.</p>
+            <div class="grid grid-cols-2 gap-3 mb-3">
+                <div>
+                    <label for="custom-ep-season" class="block text-xs font-bold uppercase text-gray-400 mb-1">Temporada</label>
+                    <input type="number" id="custom-ep-season" min="0" max="100" step="1" class="w-full bg-dark-800/80 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-accent-emerald">
+                </div>
+                <div>
+                    <label for="custom-ep-number" class="block text-xs font-bold uppercase text-gray-400 mb-1">Episodio</label>
+                    <input type="number" id="custom-ep-number" min="1" max="10000" step="1" class="w-full bg-dark-800/80 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-accent-emerald">
+                </div>
+            </div>
+            <label for="custom-ep-name" class="block text-xs font-bold uppercase text-gray-400 mb-1">Título</label>
+            <input type="text" id="custom-ep-name" maxlength="300" placeholder="Título del episodio" class="w-full bg-dark-800/80 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-accent-emerald mb-3">
+            <label for="custom-ep-airdate" class="block text-xs font-bold uppercase text-gray-400 mb-1">Fecha de emisión</label>
+            <input type="date" id="custom-ep-airdate" class="w-full bg-dark-800/80 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-accent-emerald mb-5">
+            <div class="flex flex-wrap justify-between gap-3">
+                <button type="button" id="custom-ep-delete-btn" onclick="deleteCustomEpisode()" class="hidden px-4 py-2 rounded-xl bg-red-500/20 border border-red-500/40 text-red-200 font-medium hover:bg-red-500/40 transition text-sm">Borrar</button>
+                <div class="flex gap-3 ml-auto">
+                    <button type="button" onclick="closeCustomEpisodeModal()" class="px-4 py-2 rounded-xl text-gray-300 hover:bg-white/10 transition text-sm font-medium">Cancelar</button>
+                    <button type="button" id="custom-ep-save-btn" onclick="saveCustomEpisode()" class="px-5 py-2 rounded-xl bg-accent-purple text-white font-medium hover:bg-purple-500 transition shadow-lg shadow-purple-500/20 text-sm">Guardar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div id="language-modal" class="fixed inset-0 z-[170] bg-dark-900/90 backdrop-blur-sm flex items-center justify-center hidden" role="dialog" aria-modal="true" aria-labelledby="language-modal-title">
         <div class="glass-card p-6 rounded-2xl w-[92%] max-w-md">
             <div class="flex items-center gap-3 mb-3"><i class="ph-fill ph-translate text-3xl text-accent-emerald"></i><h3 class="text-2xl font-bold text-white" id="language-modal-title">¿En qué idioma quieres el contenido?</h3></div>
@@ -198,7 +226,8 @@
                     <div>
                         <div class="flex items-center gap-2 mb-4"><i class="ph-fill ph-calendar-blank text-2xl text-accent-purple"></i><h2 class="text-xl font-bold">Próximos Estrenos</h2></div>
                         <div id="dash-upcoming-empty" class="hidden glass-card rounded-2xl p-6 text-center text-gray-400">No hay estrenos próximos programados.</div>
-                        <div id="dash-upcoming-list" class="flex gap-4 overflow-x-auto pb-4 snap-x custom-scrollbar"></div>
+                        <div id="dash-upcoming-list" class="space-y-6"></div>
+                        <button type="button" id="dash-upcoming-more" onclick="showMoreUpcoming()" class="hidden mt-4 w-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 font-bold text-sm px-4 py-3 rounded-xl transition-colors">Ver más estrenos</button>
                     </div>
 
                     <!-- Historial Reciente -->
@@ -362,15 +391,23 @@
                         <p id="install-status" class="text-xs text-gray-500 mt-3" role="status">Comprobando si este navegador permite instalarla…</p>
                     </div>
 
+                    <!-- Actualización de datos de TVMaze -->
+                    <div class="glass-card p-6 rounded-2xl">
+                        <div class="flex items-center gap-3 mb-3"><i class="ph-fill ph-arrows-clockwise text-2xl text-accent-emerald"></i><h2 class="text-xl font-bold">Datos de las series</h2></div>
+                        <p class="text-sm text-gray-400 mb-4">TVMaze a veces tarda en publicar episodios nuevos. BingeTracker refresca sola los datos de tu biblioteca (total de episodios, imagen y duración) y te avisa si hay episodios nuevos. Si una serie aún no está actualizada allí, puedes añadir el episodio a mano desde su ficha con «Añadir episodio manual».</p>
+                        <button type="button" id="profile-refresh-btn" onclick="refreshLibraryData({ force: true })" class="bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-5 py-3 rounded-xl font-bold text-sm transition"><i class="ph-bold ph-arrows-clockwise"></i> Actualizar datos</button>
+                        <p id="refresh-status" class="text-xs text-gray-500 mt-3" role="status">La comprobación automática se hace como mucho una vez cada 18 horas por serie.</p>
+                    </div>
+
                     <!-- Copia de seguridad y versión -->
                     <div class="glass-card p-6 rounded-2xl">
                         <div class="flex items-center gap-3 mb-3"><i class="ph-fill ph-floppy-disk text-2xl text-accent-emerald"></i><h2 class="text-xl font-bold">Copia de seguridad</h2></div>
-                        <p class="text-sm text-gray-400 mb-4">Exporta TODO: biblioteca y progreso, valoraciones por episodio, seguidos, fondo, historial e idioma. Al importar podrás fusionarlo con lo que tienes o sobrescribirlo, con aviso antes de borrar nada. Las copias antiguas de la Ronda 1 también se pueden importar.</p>
+                        <p class="text-sm text-gray-400 mb-4">Exporta TODO: biblioteca y progreso (incluidos tus episodios manuales), valoraciones por episodio, seguidos, fondo, historial e idioma. Al importar podrás fusionarlo con lo que tienes o sobrescribirlo, con aviso antes de borrar nada. Las copias antiguas de la Ronda 1 también se pueden importar.</p>
                         <div class="flex flex-wrap gap-3">
                             <button type="button" onclick="exportBackup()" class="bg-accent-emerald/20 hover:bg-accent-emerald/30 border border-accent-emerald/40 text-emerald-300 px-5 py-3 rounded-xl font-bold text-sm transition"><i class="ph-bold ph-download-simple"></i> Exportar copia</button>
                             <label class="relative bg-white/10 hover:bg-white/20 transition-all rounded-xl px-5 py-3 border border-white/20 cursor-pointer text-sm font-bold text-white"><i class="ph-bold ph-upload-simple"></i> Importar copia<input type="file" id="backup-import-input" accept="application/json,.json" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleImportBackup(event)"></label>
                         </div>
-                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v3 · 11 dic 2026</span></p>
+                        <p class="text-xs text-gray-500 mt-5">Versión de la app: <span id="app-version-label" class="font-bold text-gray-300">BingeTracker v4 · 11 dic 2026</span></p>
                         <p class="text-xs text-gray-500 mt-1">Si tu móvil muestra una versión anterior, cierra la app del todo y vuelve a abrirla con conexión: se actualiza sola al arrancar.</p>
                     </div>
 
@@ -451,6 +488,7 @@
                             <h3 class="text-xl font-bold">Temporadas</h3>
                             <div id="detail-mass-actions" class="flex gap-2 flex-wrap"></div>
                         </div>
+                        <p id="detail-custom-note" class="hidden text-xs text-gray-400 mb-4"></p>
                         <div id="detail-seasons" class="space-y-6"></div>
                     </div>
 
@@ -643,8 +681,14 @@
         let detailLoadToken = 0, episodeLoadToken = 0, publicProfileToken = 0;
         let dashboardRenderToken = 0, statsRenderToken = 0, showCommunityToken = 0;
         let dashboardQuickMarks = {};
+        let upcomingGroupsCache = [], upcomingVisibleCount = 12;
+        const UPCOMING_PAGE_SIZE = 12;
         let publicUsersFetchedAt = 0, publicUsersFetchPromise = null;
         let pendingBackup = null;
+        let libraryRefreshRunning = false;
+        let libraryRefreshUid = null;
+        let editingCustomEpisodeId = null;
+        const REFRESH_STATE_KEY = 'bingetracker_refresh_v4';
         const LANGUAGE_KEY = 'bingetracker_content_language_v2';
         let contentLanguage = null;
         try { contentLanguage = core.normalizeContentLanguage(localStorage.getItem(LANGUAGE_KEY)); } catch (e) {}
@@ -669,7 +713,7 @@
                 communityTab: currentCommunityTab,
                 detailShowId: currentDetailShowId ? Number(currentDetailShowId) : null,
                 detailTab: currentDetailTab,
-                detailEpisodeId: currentModalEpId ? Number(currentModalEpId) : null,
+                detailEpisodeId: currentModalEpId ? core.normalizeEpisodeId(currentModalEpId) : null,
                 publicProfileUid: currentPublicProfileUid || null,
                 updatedAt: Date.now()
             });
@@ -1085,6 +1129,7 @@
                                 }).catch(() => {});
                             }
                             maybePromptForLanguage();
+                            scheduleLibraryRefresh();
                         } else {
                             if(currentActiveView === 'dashboard') renderDashboard();
                             if(currentActiveView === 'library') renderLibrary();
@@ -1125,6 +1170,8 @@
                     userSettings = { history: [], background: '' }; hasLoadedInitialData = false;
                     settingsLoaded = false; languagePrompted = false; languageChangedThisSession = false;
                     currentPublicProfileUid = null;
+                    libraryRefreshUid = null;
+                    closeCustomEpisodeModal();
                     $('language-modal')?.classList.add('hidden');
                     if (unsubscribeShowComm) unsubscribeShowComm();
                     if (unsubscribeCurrentEpComm) unsubscribeCurrentEpComm();
@@ -1237,7 +1284,7 @@
                 const rt = s.runtime || apiData.averageRuntime || apiData.runtime || 30;
                 const map = s.episodesWatched || {};
                 
-                apiData._embedded.episodes.forEach(ep => {
+                core.mergeEpisodes(apiData._embedded.episodes, s.customEpisodes).forEach(ep => {
                     const isAired = ep.airdate && new Date(ep.airdate) <= today;
                     const watchedCount = map[ep.id] || 0;
                     if(isAired && watchedCount === 0) {
@@ -1319,7 +1366,8 @@
                 pendingBackup = backup;
                 const ratingsText = backup.includesEpisodeRatings ? `${backup.episodeRatings.length} valoración(es) de episodios` : 'sin valoraciones de episodios (copia antigua: no se tocarán)';
                 const followingText = backup.includesFollowing ? `${backup.following.length} seguido(s)` : 'sin seguidos (copia antigua: no se tocarán)';
-                $('backup-modal-message').textContent = `La copia contiene ${backup.shows.length} serie(s), ${ratingsText} y ${followingText}${backup.exportedAt ? `, y se exportó el ${new Date(backup.exportedAt).toLocaleDateString('es-ES')}` : ''}. Tu biblioteca actual tiene ${Object.keys(trackedShows).length} serie(s). ¿Cómo quieres importarla?`;
+                const manualCount = backup.shows.reduce((sum, s) => sum + (Array.isArray(s.customEpisodes) ? s.customEpisodes.length : 0), 0);
+                $('backup-modal-message').textContent = `La copia contiene ${backup.shows.length} serie(s)${manualCount ? ` con ${manualCount} episodio(s) manual(es)` : ''}, ${ratingsText} y ${followingText}${backup.exportedAt ? `, y se exportó el ${new Date(backup.exportedAt).toLocaleDateString('es-ES')}` : ''}. Tu biblioteca actual tiene ${Object.keys(trackedShows).length} serie(s). ¿Cómo quieres importarla?`;
                 $('backup-modal').classList.remove('hidden');
             } catch (e) { showToast('No se pudo leer la copia', 'error'); }
         };
@@ -1416,7 +1464,197 @@
         };
 
         // --- Core TVMaze ---
-        async function fetchTVMaze(showId) { if(tvmazeCache[showId]) return tvmazeCache[showId]; try { const res = await fetch(`https://api.tvmaze.com/shows/${showId}?embed=episodes`); if(!res.ok) return null; const data = await res.json(); tvmazeCache[showId] = data; return data; } catch (err) { return null; } }
+        async function fetchTVMaze(showId, force = false) { if(!force && tvmazeCache[showId]) return tvmazeCache[showId]; try { const res = await fetch(`https://api.tvmaze.com/shows/${showId}?embed=episodes`); if(!res.ok) return null; const data = await res.json(); tvmazeCache[showId] = data; return data; } catch (err) { return null; } }
+
+        // --- Ronda 4: actualización de datos y episodios manuales ---
+        // TVMaze puede tardar en publicar episodios y el total guardado al
+        // añadir la serie quedaba viejo para siempre. Esto lo refresca.
+        function readRefreshState() {
+            try {
+                const parsed = JSON.parse(localStorage.getItem(`${REFRESH_STATE_KEY}:${user.uid}`) || '{}');
+                return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+            } catch (e) { return {}; }
+        }
+        function writeRefreshState(state) {
+            try { localStorage.setItem(`${REFRESH_STATE_KEY}:${user.uid}`, JSON.stringify(state)); } catch (e) {}
+        }
+        function setRefreshStatus(text) {
+            const el = $('refresh-status'); if (el) el.textContent = text;
+        }
+        const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+        // Si TVMaze ya publica un episodio que el usuario creó a mano, su
+        // valoración pasa al episodio oficial (la manual se conserva).
+        async function migrateCustomEpisodeRating(pair) {
+            try {
+                const manualRef = doc(db, 'users', user.uid, 'episode_ratings', pair.custom.id);
+                const manualDoc = await getDoc(manualRef);
+                if (!manualDoc.exists()) return;
+                const apiRef = doc(db, 'users', user.uid, 'episode_ratings', String(pair.apiEpisode.id));
+                const apiDoc = await getDoc(apiRef);
+                if (!apiDoc.exists()) await setDoc(apiRef, { rating: manualDoc.data().rating });
+            } catch (e) {}
+        }
+
+        async function refreshOneShow(dbShow, opts = {}) {
+            const apiData = await fetchTVMaze(dbShow.showId, !!opts.force);
+            if (!apiData || !apiData._embedded || !Array.isArray(apiData._embedded.episodes)) return null;
+            const apiEpisodes = apiData._embedded.episodes;
+            const customEpisodes = core.sanitizeCustomEpisodes(dbShow.customEpisodes);
+            const refresh = core.computeShowRefresh(dbShow, apiData, customEpisodes);
+            const updates = { ...refresh.updates };
+            const migrated = core.migrateWatchedForSuperseded(dbShow.episodesWatched || {}, apiEpisodes, customEpisodes);
+            if (migrated.changed) updates.episodesWatched = migrated.episodesWatched;
+            for (const pair of core.findSupersededCustomEpisodes(apiEpisodes, customEpisodes)) {
+                await migrateCustomEpisodeRating(pair);
+            }
+            if (Object.keys(updates).length > 0) {
+                await updateDoc(doc(db, 'users', user.uid, 'shows', String(dbShow.showId)), updates);
+                Object.assign(dbShow, updates);
+            }
+            return { apiData, mergedEpisodes: refresh.mergedEpisodes, changed: Object.keys(updates).length > 0 };
+        }
+
+        window.refreshLibraryData = async (opts = {}) => {
+            if (!user || libraryRefreshRunning) return;
+            const force = !!opts.force;
+            const uid = user.uid;
+            libraryRefreshRunning = true;
+            const btn = $('profile-refresh-btn'); if (btn) btn.disabled = true;
+            try {
+                const state = readRefreshState();
+                const now = new Date();
+                const shows = (opts.onlyShowId
+                    ? [trackedShows[String(opts.onlyShowId)]].filter(Boolean)
+                    : Object.values(trackedShows))
+                    .filter(s => s && core.shouldRefreshShow(state[String(s.showId)]?.at, now, force));
+                if (shows.length === 0) {
+                    if (force) showToast('Datos ya actualizados hace poco', 'info');
+                    return;
+                }
+                setRefreshStatus(`Actualizando datos de ${shows.length} serie(s)…`);
+                const newEpisodesByShow = [];
+                let checked = 0;
+                for (const dbShow of shows) {
+                    if (!user || user.uid !== uid) return;
+                    const previous = state[String(dbShow.showId)];
+                    const result = await refreshOneShow(dbShow, { force }).catch(() => null);
+                    if (result) {
+                        checked++;
+                        const fresh = core.findNewAiredEpisodes(previous ? previous.airedIds : null, result.mergedEpisodes, new Date());
+                        if (fresh.length > 0) newEpisodesByShow.push({ name: dbShow.name, count: fresh.length });
+                        state[String(dbShow.showId)] = {
+                            at: Date.now(),
+                            airedIds: result.mergedEpisodes.filter(ep => ep.airdate && new Date(ep.airdate) <= new Date()).map(ep => String(ep.id))
+                        };
+                        writeRefreshState(state);
+                    }
+                    await sleep(350); // peticiones espaciadas: no saturar TVMaze
+                }
+                if (!user || user.uid !== uid) return;
+                setRefreshStatus(`Datos actualizados el ${new Date().toLocaleString('es-ES')}. La comprobación automática se hace como mucho una vez cada 18 horas por serie.`);
+                if (newEpisodesByShow.length === 1) {
+                    const item = newEpisodesByShow[0];
+                    showToast(`«${item.name}»: ${item.count} episodio(s) nuevo(s)`, 'success');
+                } else if (newEpisodesByShow.length > 1) {
+                    const names = newEpisodesByShow.slice(0, 3).map(item => `«${item.name}» (${item.count})`).join(', ');
+                    showToast(`Episodios nuevos en ${names}${newEpisodesByShow.length > 3 ? ' y más series' : ''}`, 'success');
+                } else if (force) {
+                    showToast(checked > 0 ? 'Datos actualizados' : 'No se pudo contactar con TVMaze', checked > 0 ? 'success' : 'error');
+                }
+                if (currentActiveView === 'library') renderLibrary();
+                if (currentActiveView === 'dashboard') renderDashboard();
+                if (currentDetailShowId && $('view-detail').classList.contains('translate-x-full') === false) {
+                    openShowDetail(currentDetailShowId, { detailTab: currentDetailTab });
+                }
+            } finally {
+                libraryRefreshRunning = false;
+                if (btn) btn.disabled = false;
+            }
+        };
+
+        function scheduleLibraryRefresh() {
+            if (!user || libraryRefreshUid === user.uid) return;
+            libraryRefreshUid = user.uid;
+            setTimeout(() => { if (user) refreshLibraryData(); }, 1500);
+        }
+
+        // --- Episodios manuales ---
+        window.openCustomEpisodeModal = (epId) => {
+            if (!user || !currentDetailShowId || !trackedShows[currentDetailShowId]) return;
+            const custom = core.sanitizeCustomEpisodes(trackedShows[currentDetailShowId].customEpisodes);
+            const existing = epId ? custom.find(ep => ep.id === String(epId)) : null;
+            editingCustomEpisodeId = existing ? existing.id : null;
+            $('custom-ep-title').textContent = existing ? 'Editar episodio manual' : 'Añadir episodio manual';
+            const seasons = currentDetailEpisodesData.map(ep => Number(ep.season) || 0);
+            const defaultSeason = existing ? existing.season : (seasons.length ? Math.max(...seasons) : 1);
+            const numbersInSeason = currentDetailEpisodesData.filter(ep => Number(ep.season) === defaultSeason).map(ep => Number(ep.number) || 0);
+            $('custom-ep-season').value = defaultSeason;
+            $('custom-ep-number').value = existing ? existing.number : (numbersInSeason.length ? Math.max(...numbersInSeason) + 1 : 1);
+            $('custom-ep-name').value = existing ? existing.name : '';
+            $('custom-ep-airdate').value = existing ? (existing.airdate || '') : new Date().toISOString().slice(0, 10);
+            $('custom-ep-delete-btn').classList.toggle('hidden', !existing);
+            $('custom-ep-modal').classList.remove('hidden');
+        };
+        window.closeCustomEpisodeModal = () => {
+            editingCustomEpisodeId = null;
+            $('custom-ep-modal').classList.add('hidden');
+        };
+        async function saveCustomEpisodesList(showId, customEpisodes) {
+            const data = trackedShows[showId];
+            const apiEpisodes = currentDetailApiData && String(currentDetailApiData.id) === String(showId)
+                ? (currentDetailApiData._embedded?.episodes || []) : [];
+            const merged = core.mergeEpisodes(apiEpisodes, customEpisodes);
+            const updates = { customEpisodes, totalEpisodes: merged.length };
+            await updateDoc(doc(db, 'users', user.uid, 'shows', String(showId)), updates);
+            data.customEpisodes = customEpisodes;
+            data.totalEpisodes = merged.length;
+        }
+        window.saveCustomEpisode = async () => {
+            if (!user || !currentDetailShowId || !trackedShows[currentDetailShowId]) return;
+            const showId = currentDetailShowId;
+            const candidate = core.sanitizeCustomEpisode({
+                id: editingCustomEpisodeId || `manual-${Date.now()}`,
+                season: Number($('custom-ep-season').value),
+                number: Number($('custom-ep-number').value),
+                name: $('custom-ep-name').value,
+                airdate: $('custom-ep-airdate').value
+            });
+            if (!candidate) { showToast('Revisa temporada, número y fecha del episodio', 'error'); return; }
+            const apiEpisodes = currentDetailApiData?._embedded?.episodes || [];
+            if (apiEpisodes.some(ep => Number(ep.season) === candidate.season && Number(ep.number) === candidate.number)) {
+                showToast('Ese episodio ya está en TVMaze, no hace falta añadirlo a mano', 'error');
+                return;
+            }
+            const custom = core.sanitizeCustomEpisodes(trackedShows[showId].customEpisodes)
+                .filter(ep => ep.id !== candidate.id);
+            if (custom.some(ep => ep.season === candidate.season && ep.number === candidate.number)) {
+                showToast('Ya tienes un episodio manual con esa temporada y número', 'error');
+                return;
+            }
+            try {
+                await saveCustomEpisodesList(showId, [...custom, candidate]);
+                closeCustomEpisodeModal();
+                showToast('Episodio manual guardado', 'success');
+                await openShowDetail(showId, { detailTab: currentDetailTab });
+                checkAutoStatus(showId);
+            } catch (e) { showToast('No se pudo guardar el episodio manual', 'error'); }
+        };
+        window.deleteCustomEpisode = () => {
+            if (!editingCustomEpisodeId || !currentDetailShowId) return;
+            const showId = currentDetailShowId;
+            const epId = editingCustomEpisodeId;
+            showConfirm('Borrar episodio manual', '¿Seguro que quieres borrar este episodio manual? Su marca de visto y su valoración se conservan por si lo vuelves a crear.', async () => {
+                try {
+                    const custom = core.sanitizeCustomEpisodes(trackedShows[showId].customEpisodes).filter(ep => ep.id !== epId);
+                    await saveCustomEpisodesList(showId, custom);
+                    closeCustomEpisodeModal();
+                    showToast('Episodio manual borrado', 'info');
+                    await openShowDetail(showId, { detailTab: currentDetailTab });
+                    checkAutoStatus(showId);
+                } catch (e) { showToast('No se pudo borrar el episodio manual', 'error'); }
+            });
+        };
 
         function checkAutoStatus(sId) {
             const data = trackedShows[sId]; if(!data) return;
@@ -1435,28 +1673,100 @@
         }
 
         // --- Dashboard & Library ---
+        function formatUpcomingWhen(card) {
+            const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            if (card.hasTime) {
+                const when = new Date(card.timestamp);
+                const date = when.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone });
+                const time = when.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone });
+                return `${date} · ${time}`;
+            }
+            const parts = String(card.airdate || card.dayKey || '').split('-').map(Number);
+            if (parts.length === 3 && parts.every(Number.isFinite)) {
+                const date = new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+                return `${date} · hora por confirmar`;
+            }
+            return 'Fecha por confirmar';
+        }
+
+        function upcomingCardHtml(card) {
+            const first = card.firstEpisode;
+            const badges = [];
+            if (card.dayDiff === 0) badges.push('<span class="text-[9px] bg-accent-emerald/20 text-emerald-300 border border-emerald-500/30 font-bold px-2 py-0.5 rounded uppercase">Hoy</span>');
+            badges.push(`<span class="text-[9px] bg-accent-purple/20 text-purple-300 border border-purple-500/30 font-bold px-2 py-0.5 rounded uppercase shadow-inner">${esc(formatUpcomingWhen(card))}</span>`);
+            if (card.dayDiff > 0) badges.push(`<span class="text-[9px] bg-white/5 text-gray-300 border border-white/10 font-bold px-2 py-0.5 rounded uppercase">${esc(card.countdown)}</span>`);
+            if (card.isSeasonPremiere) badges.push('<span class="text-[9px] bg-yellow-500/20 text-yellow-300 border border-yellow-500/30 font-bold px-2 py-0.5 rounded uppercase">Estreno de temporada</span>');
+            if (card.hasManual) badges.push('<span class="text-[9px] bg-white/5 text-gray-300 border border-white/10 font-bold px-2 py-0.5 rounded uppercase">Manual</span>');
+            const titleHtml = card.episodeCount > 1
+                ? `${esc(card.rangeLabel)} · ${card.episodeCount} episodios`
+                : `${esc(card.rangeLabel)}: <span class="${first.isCustom ? '' : 'bt-episode-title'}">${esc(first.name)}</span>`;
+            const pendingHtml = card.pendingBefore > 0
+                ? `<p class="text-[10px] text-amber-300 mt-1">Te ${card.pendingBefore === 1 ? 'falta 1 episodio' : `faltan ${card.pendingBefore} episodios`} por ver para ponerte al día</p>` : '';
+            return `<div class="glass-card p-4 rounded-xl flex items-center gap-4 cursor-pointer hover:scale-[1.02] transition-transform" onclick="openShowDetail(${Number(card.showId) || 0})"><div class="w-12 h-16 rounded overflow-hidden shrink-0"><img src="${safeImg(card.img)}" alt="" loading="lazy" class="w-full h-full object-cover"></div><div class="flex-1 min-w-0"><h4 translate="no" class="font-bold text-sm text-white truncate">${esc(card.showName)}</h4><p class="text-[11px] text-gray-300 mb-1.5 min-w-0 line-clamp-2">${titleHtml}</p><div class="flex flex-wrap gap-1">${badges.join('')}</div>${pendingHtml}</div></div>`;
+        }
+
+        function renderUpcomingGroups() {
+            const list = $('dash-upcoming-list');
+            const moreBtn = $('dash-upcoming-more');
+            let remaining = upcomingVisibleCount;
+            let totalCards = 0;
+            const html = [];
+            upcomingGroupsCache.forEach(group => {
+                totalCards += group.cards.length;
+                if (remaining <= 0) return;
+                const visible = group.cards.slice(0, remaining);
+                remaining -= visible.length;
+                if (!visible.length) return;
+                html.push(`<div><h3 class="text-sm font-bold text-gray-300 uppercase tracking-wide mb-3">${esc(group.label)}</h3><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">${visible.map(upcomingCardHtml).join('')}</div></div>`);
+            });
+            list.innerHTML = html.join('');
+            hydrateEpisodeTitles(list);
+            if (totalCards > upcomingVisibleCount) {
+                moreBtn.textContent = `Ver más estrenos (${totalCards - upcomingVisibleCount} más)`;
+                moreBtn.classList.remove('hidden');
+            } else moreBtn.classList.add('hidden');
+        }
+
+        window.showMoreUpcoming = () => {
+            upcomingVisibleCount += UPCOMING_PAGE_SIZE;
+            renderUpcomingGroups();
+        };
+
         async function renderDashboard() {
             if(!user || currentActiveView !== 'dashboard') return;
             const myToken = ++dashboardRenderToken;
             const allShows = Object.values(trackedShows);
 
-            $('dash-continue-empty').classList.add('hidden'); $('dash-upcoming-empty').classList.add('hidden');
+            $('dash-continue-empty').classList.add('hidden'); $('dash-upcoming-empty').classList.add('hidden'); $('dash-upcoming-more').classList.add('hidden');
+            upcomingGroupsCache = []; upcomingVisibleCount = UPCOMING_PAGE_SIZE;
 
-            if(allShows.length===0) { 
-                $('dash-continue-empty').classList.remove('hidden'); $('dash-upcoming-empty').classList.remove('hidden'); 
+            if(allShows.length===0) {
+                $('dash-continue-empty').classList.remove('hidden');
+                $('dash-upcoming-empty').textContent = 'Todavía no sigues ninguna serie. Añade una desde Buscar y aquí verás sus próximos estrenos.';
+                $('dash-upcoming-empty').classList.remove('hidden');
                 $('dash-loading').classList.add('hidden'); $('dash-content').classList.remove('hidden');
-                return; 
+                return;
             }
 
             $('dash-loading').classList.remove('hidden'); $('dash-content').classList.add('hidden');
             $('dash-continue-grid').innerHTML = ''; $('dash-upcoming-list').innerHTML = '';
 
-            let hasCont = false, upcoming = []; const continueCards = []; dashboardQuickMarks = {};
+            let hasCont = false; const continueCards = []; dashboardQuickMarks = {};
+            const upcomingEntries = [];
+            let followedCount = 0, loadedCount = 0, runningCount = 0;
             try {
-                const promises = allShows.map(async (dbShow) => {
-                    const apiData = await fetchTVMaze(dbShow.showId); if(!apiData) return;
+                // Concurrencia limitada: la caché de sesión de fetchTVMaze se
+                // reutiliza y un fallo en una serie no tumba el dashboard.
+                await core.mapWithConcurrency(allShows, 3, async (dbShow) => {
+                    if (dbShow.status !== 'dropped') followedCount++;
+                    let apiData = null;
+                    try { apiData = await fetchTVMaze(dbShow.showId); } catch (err) { apiData = null; }
+                    if(!apiData) return;
+                    loadedCount++;
+                    if (apiData.status && apiData.status !== 'Ended') runningCount++;
+                    const mergedEps = core.mergeEpisodes(apiData._embedded?.episodes, dbShow.customEpisodes);
                     if (dbShow.status === 'watching' || dbShow.status === 'planned' || dbShow.status === 'completed') {
-                        const today = new Date(); const aired = apiData._embedded.episodes.filter(ep => ep.airdate && new Date(ep.airdate) <= today);
+                        const aired = mergedEps.filter(ep => core.isAiredEpisode(ep));
                         const map = dbShow.episodesWatched || {}; const nextEp = aired.find(ep => (map[ep.id] || 0) === 0);
                         if (nextEp) {
                             hasCont = true; const img = nextEp.image?.medium || apiData.image?.medium || 'https://placehold.co/300x170/1F293F/ffffff';
@@ -1468,28 +1778,32 @@
                                         <div class="absolute bottom-2 left-3 right-3 flex justify-between items-end"><div><h4 translate="no" class="font-bold text-sm text-white drop-shadow truncate w-40">${esc(dbShow.name)}</h4><span class="text-[10px] text-accent-emerald font-bold bg-black/80 px-1.5 py-0.5 rounded shadow">T${String(nextEp.season).padStart(2,'0')}E${String(nextEp.number).padStart(2,'0')}</span></div><div class="bg-black/60 rounded px-1 text-[9px] font-bold text-white border border-white/20">${pct}%</div></div>
                                         <div class="absolute bottom-0 left-0 h-1 bg-accent-emerald transition-all" style="width: ${pct}%"></div>
                                     </div>
-                                    <div class="p-3 flex justify-between items-center bg-dark-800/50"><p class="text-[11px] text-gray-300 pr-2 min-w-0"><span class="bt-episode-title line-clamp-1">${esc(nextEp.name)}</span></p>
+                                    <div class="p-3 flex justify-between items-center bg-dark-800/50"><p class="text-[11px] text-gray-300 pr-2 min-w-0"><span class="${nextEp.isCustom ? '' : 'bt-episode-title '}line-clamp-1">${esc(nextEp.name)}</span></p>
                                         <button type="button" aria-label="Marcar episodio como visto" onclick="event.stopPropagation(); quickMark('${nextEp.id}')" class="shrink-0 bg-white/5 border border-white/10 hover:bg-accent-emerald text-emerald-400 hover:text-white w-8 h-8 rounded-full flex items-center justify-center transition-all hover:scale-110 active:scale-95"><i class="ph-bold ph-check"></i></button>
                                     </div>
                                 </div>`);
                         }
                     }
                     if (dbShow.status !== 'dropped') {
-                        const futureEps = apiData._embedded.episodes.filter(ep => ep.airdate && ep.airdate > new Date().toISOString().split('T')[0]);
-                        if(futureEps.length > 0) upcoming.push({ showName: dbShow.name, showId: dbShow.showId, ep: futureEps[0], img: apiData.image?.medium });
+                        upcomingEntries.push({ showId: dbShow.showId, showName: dbShow.name, img: apiData.image?.medium, status: dbShow.status, apiData, episodes: mergedEps, episodesWatched: dbShow.episodesWatched || {} });
                     }
                 });
-                await Promise.all(promises);
                 if (myToken !== dashboardRenderToken) return;
                 $('dash-continue-grid').innerHTML = continueCards.join(''); hydrateEpisodeTitles($('dash-continue-grid'));
 
-                if(upcoming.length > 0) {
-                    upcoming.sort((a,b) => new Date(a.ep.airdate) - new Date(b.ep.airdate)).slice(0,6).forEach(ev => {
-                        const dObj = new Date(ev.ep.airdate);
-                        $('dash-upcoming-list').innerHTML += `<div class="glass-card p-4 rounded-xl flex items-center gap-4 cursor-pointer flex-none w-64 hover:scale-[1.02] transition-transform" onclick="openShowDetail(${Number(ev.showId) || 0})"><div class="w-12 h-16 rounded overflow-hidden shrink-0"><img src="${safeImg(ev.img)}" alt="" loading="lazy" class="w-full h-full object-cover"></div><div class="flex-1 min-w-0"><h4 translate="no" class="font-bold text-sm text-white truncate">${esc(ev.showName)}</h4><p class="text-[10px] text-gray-400 mb-1 min-w-0">T${ev.ep.season}E${ev.ep.number}: <span class="bt-episode-title">${esc(ev.ep.name)}</span></p><span class="text-[9px] bg-accent-purple/20 text-purple-300 border border-purple-500/30 font-bold px-2 py-0.5 rounded uppercase shadow-inner">${esc(dObj.toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' }))}</span></div></div>`;
-                    });
-                    hydrateEpisodeTitles($('dash-upcoming-list'));
-                } else $('dash-upcoming-empty').classList.remove('hidden');
+                const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                upcomingGroupsCache = core.buildUpcomingGroups(upcomingEntries, new Date(), timeZone);
+                if (upcomingGroupsCache.length > 0) {
+                    renderUpcomingGroups();
+                } else {
+                    let emptyText;
+                    if (followedCount === 0) emptyText = 'No sigues ninguna serie en emisión: las que tienes están abandonadas. Reactiva alguna desde tu biblioteca para ver sus estrenos.';
+                    else if (loadedCount === 0) emptyText = 'No se han podido cargar los datos de tus series ahora mismo. Revisa tu conexión y vuelve a intentarlo.';
+                    else if (runningCount === 0) emptyText = 'Todas tus series han terminado: no quedan estrenos por venir.';
+                    else emptyText = 'Tus series en emisión aún no tienen fechas de estreno anunciadas en TVMaze. En cuanto se anuncien, aparecerán aquí.';
+                    $('dash-upcoming-empty').textContent = emptyText;
+                    $('dash-upcoming-empty').classList.remove('hidden');
+                }
 
                 if(!hasCont) $('dash-continue-empty').classList.remove('hidden');
 
@@ -1710,8 +2024,21 @@
                 if (myToken !== detailLoadToken) return;
                 if(!apiData) { showToast("Error TVMaze.", "error"); closeDetailView(); return; }
                 currentDetailApiData = apiData;
-                currentDetailEpisodesData = apiData._embedded.episodes;
+                const trackedForDetail = trackedShows[apiData.id];
+                currentDetailEpisodesData = core.mergeEpisodes(apiData._embedded.episodes, trackedForDetail?.customEpisodes);
                 let gCount = 1; currentDetailEpisodesData.forEach(ep => { if (ep.season > 0 && ep.number !== null && ep.airdate) ep.globalNumber = gCount++; });
+                if (trackedForDetail) {
+                    // Al abrir la ficha también se corrige el total guardado.
+                    refreshOneShow(trackedForDetail).catch(() => {});
+                    const superseded = core.findSupersededCustomEpisodes(apiData._embedded.episodes, trackedForDetail.customEpisodes);
+                    const note = $('detail-custom-note');
+                    if (note) {
+                        note.textContent = superseded.length > 0
+                            ? `${superseded.length} episodio(s) manual(es) ya están en TVMaze: se muestra el oficial y tu visto/valoración se conserva, sin duplicar.`
+                            : '';
+                        note.classList.toggle('hidden', superseded.length === 0);
+                    }
+                }
 
                 $('detail-loading').classList.add('hidden'); $('detail-content').classList.remove('hidden');
                 const isTracked = trackedShows[apiData.id] !== undefined; const img = apiData.image?.original || apiData.image?.medium || '';
@@ -1734,7 +2061,7 @@
 
                 const aCont = $('detail-actions');
                 if (isTracked) {
-                    aCont.innerHTML = `<button onclick="removeShow(${apiData.id})" class="bg-dark-800 text-red-400 border border-red-500/30 hover:bg-red-500 hover:text-white px-4 py-2 rounded-xl text-xs font-bold uppercase transition"><i class="ph-bold ph-trash"></i> Borrar</button>`;
+                    aCont.innerHTML = `<button type="button" onclick="refreshLibraryData({ force: true, onlyShowId: ${apiData.id} })" class="bg-dark-800 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500 hover:text-white px-4 py-2 rounded-xl text-xs font-bold uppercase transition"><i class="ph-bold ph-arrows-clockwise"></i> Actualizar datos</button><button type="button" onclick="openCustomEpisodeModal()" class="bg-dark-800 text-purple-300 border border-purple-500/30 hover:bg-accent-purple hover:text-white px-4 py-2 rounded-xl text-xs font-bold uppercase transition"><i class="ph-bold ph-plus"></i> Añadir episodio manual</button><button onclick="removeShow(${apiData.id})" class="bg-dark-800 text-red-400 border border-red-500/30 hover:bg-red-500 hover:text-white px-4 py-2 rounded-xl text-xs font-bold uppercase transition"><i class="ph-bold ph-trash"></i> Borrar</button>`;
                     $('detail-tracker-card').classList.remove('hidden'); $('detail-tracker-card').classList.add('flex');
                 } else {
                     aCont.innerHTML = `<button type="button" onclick="addShow(${Number(apiData.id) || 0})" class="bg-accent-purple text-white px-6 py-2.5 rounded-xl text-sm font-bold shadow-lg transition-transform hover:scale-105 active:scale-95"><i class="ph-bold ph-plus"></i> Seguir Serie</button>`;
@@ -1776,14 +2103,15 @@
                         const epId = ep.id.toString(), isAired = ep.airdate && new Date(ep.airdate) <= today;
                         const count = isTracked ? (trackedShows[apiData.id]?.episodesWatched?.[epId] || 0) : 0;
                         const row = document.createElement('div'); row.id = `ep-row-${epId}`;
-                        row.className = `glass-card rounded-xl border border-white/5 overflow-hidden flex flex-col cursor-pointer hover:scale-[1.03] transition-all group ${!isAired?'opacity-50 grayscale hover:scale-100 pointer-events-none':''} ${count>0?'ring-1 ring-accent-emerald shadow-[0_0_15px_rgba(16,185,129,0.15)]':''}`;
+                        row.className = `glass-card rounded-xl border border-white/5 overflow-hidden flex flex-col cursor-pointer hover:scale-[1.03] transition-all group ${!isAired && !ep.isCustom?'opacity-50 grayscale hover:scale-100 pointer-events-none':''} ${!isAired && ep.isCustom?'opacity-70':''} ${count>0?'ring-1 ring-accent-emerald shadow-[0_0_15px_rgba(16,185,129,0.15)]':''}`;
                         row.onclick = () => { if(isAired) openEpisodeModal(epId); }
 
                         row.innerHTML = `
-                            <div class="relative aspect-video bg-dark-900 border-b border-white/5"><img src="${safeImg(ep.image?.medium || apiData.image?.medium, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" loading="lazy" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent opacity-50 group-hover:opacity-20 transition-opacity"></div><div class="absolute top-2 left-2 bg-accent-purple/90 text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg backdrop-blur">T${String(ep.season).padStart(2,'0')}E${String(ep.number).padStart(2,'0')} <span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">• #${ep.globalNumber||'?'}</span></div>${count>0?`<div class="absolute top-2 right-2 bg-accent-emerald text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-lg">${count}x</div>`:''}</div>
-                            <div class="p-3 flex-1 flex flex-col pointer-events-none"><h4 class="bt-episode-title font-bold text-xs line-clamp-2 mb-1 group-hover:text-accent-emerald transition-colors">${esc(ep.name)}</h4><p class="text-[9px] text-gray-400 font-bold uppercase mb-2">${ep.airdate ? new Date(ep.airdate).toLocaleDateString('es-ES') : 'Por anunciar'}</p></div>
+                            <div class="relative aspect-video bg-dark-900 border-b border-white/5"><img src="${safeImg(ep.image?.medium || apiData.image?.medium, 'https://placehold.co/300x170/1F293F/ffffff')}" alt="" loading="lazy" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"><div class="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent opacity-50 group-hover:opacity-20 transition-opacity"></div><div class="absolute top-2 left-2 bg-accent-purple/90 text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg backdrop-blur">T${String(ep.season).padStart(2,'0')}E${String(ep.number).padStart(2,'0')} <span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">• #${ep.globalNumber||'?'}</span>${ep.isCustom?'<span class="bg-black/70 px-1 py-0.5 rounded ml-1 text-[9px]">Manual</span>':''}</div>${count>0?`<div class="absolute top-2 right-2 bg-accent-emerald text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-lg">${count}x</div>`:''}</div>
+                            <div class="p-3 flex-1 flex flex-col pointer-events-none"><h4 class="${ep.isCustom ? '' : 'bt-episode-title '}font-bold text-xs line-clamp-2 mb-1 group-hover:text-accent-emerald transition-colors">${esc(ep.name)}</h4><p class="text-[9px] text-gray-400 font-bold uppercase mb-2">${ep.airdate ? new Date(ep.airdate).toLocaleDateString('es-ES') : 'Por anunciar'}</p></div>
                             <div class="mt-auto flex items-center justify-between border-t border-white/10 p-2 bg-dark-900/80" onclick="event.stopPropagation()">
                                 ${isTracked && isAired ? `<div class="flex items-center gap-1"><button onclick="updateEp('${apiData.id}', '${epId}', -1)" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs font-bold text-gray-300">-</button><span class="text-xs font-bold w-5 text-center">${count}</span><button onclick="updateEp('${apiData.id}', '${epId}', 1)" class="w-7 h-7 rounded-lg bg-accent-purple/20 hover:bg-accent-purple text-purple-300 hover:text-white flex items-center justify-center text-xs font-bold transition-colors">+</button></div>` : '<span class="text-[10px] text-gray-500 font-bold">No emitido</span>'}
+                                ${isTracked && ep.isCustom ? `<button type="button" aria-label="Editar episodio manual" onclick="openCustomEpisodeModal('${epId}')" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs text-gray-300"><i class="ph-bold ph-pencil-simple"></i></button>` : ''}
                             </div>`;
                         list.appendChild(row);
                     });
@@ -2074,8 +2402,10 @@
             currentModalEpId = epId; persistNavState();
             const modal = $('ep-modal'); modal.classList.remove('translate-y-full');
 
-            const epTitle = $('ep-modal-title'); epTitle.dataset.btOriginalTitle = ep.name; epTitle.textContent = ep.name; translateEpisodeTitleElement(epTitle);
-            setSummaryContent('episode', ep.summary || 'Sin sinopsis.');
+            const epTitle = $('ep-modal-title'); epTitle.dataset.btOriginalTitle = ep.name; epTitle.textContent = ep.name;
+            epTitle.classList.toggle('bt-episode-title', !ep.isCustom);
+            if (!ep.isCustom) translateEpisodeTitleElement(epTitle);
+            setSummaryContent('episode', ep.summary || (ep.isCustom ? 'Episodio añadido a mano: TVMaze aún no lo ha publicado.' : 'Sin sinopsis.'));
             $('ep-modal-badge').textContent = `Temporada ${ep.season} • Episodio ${ep.number} (#${ep.globalNumber||'?'})`;
             $('ep-modal-img').src = core.safeUrl(ep.image?.original || ep.image?.medium || currentDetailApiData?.image?.original || currentDetailApiData?.image?.medium, '');
 
@@ -2087,7 +2417,10 @@
             nextBtn.style.display = curIdx < currentDetailEpisodesData.length - 1 ? 'flex' : 'none';
 
             if(unsubscribeCurrentEpComm) unsubscribeCurrentEpComm();
-            unsubscribeCurrentEpComm = onSnapshot(collection(db, 'artifacts', firebaseConfig.appId, 'public', 'data', `ep_${epId}_comments`), (snap) => {
+            unsubscribeCurrentEpComm = null;
+            if (ep.isCustom) {
+                $('ep-modal-comments-list').innerHTML = `<p class="text-center text-gray-500 text-sm my-10">Los episodios manuales no tienen comentarios de comunidad.</p>`;
+            } else unsubscribeCurrentEpComm = onSnapshot(collection(db, 'artifacts', firebaseConfig.appId, 'public', 'data', `ep_${epId}_comments`), (snap) => {
                 if (myToken !== episodeLoadToken || String(currentModalEpId) !== String(epId)) return;
                 const list = $('ep-modal-comments-list'); const comments = []; snap.forEach(d => comments.push(d.data()));
                 comments.sort((a,b) => new Date(b.date) - new Date(a.date));
@@ -2096,9 +2429,9 @@
             });
 
             const rDocRef = doc(db, 'artifacts', firebaseConfig.appId, 'public', 'data', `shows_comm_${currentDetailShowId}_ratings`, epId.toString());
-            const rDoc = await getDoc(rDocRef);
+            const rDoc = ep.isCustom ? null : await getDoc(rDocRef);
             if (myToken !== episodeLoadToken) return;
-            if(rDoc.exists()) {
+            if(rDoc && rDoc.exists()) {
                 const d = rDoc.data();
                 const avg = d.count > 0 ? (d.sum / d.count) * 2 : null;
                 $('ep-modal-comm-rating').innerText = (avg !== null && !isNaN(avg) && avg !== Infinity) ? avg.toFixed(1) : "--";
@@ -2114,6 +2447,12 @@
                 s.onclick = async () => {
                     const stars = i + 1;
                     await setDoc(userRatingRef, { rating: stars });
+                    if (ep.isCustom) {
+                        userVal = stars;
+                        $('ep-modal-user-rating').querySelectorAll('.ph-star').forEach((st, idx) => st.classList.toggle('ph-fill', idx < stars));
+                        showToast("Valoración de episodio guardada", "success");
+                        return;
+                    }
 
                     const freshRDoc = await getDoc(rDocRef);
                     let curSum = 0, curCount = 0;
@@ -2156,7 +2495,7 @@
             unsubscribeCurrentEpComm = null; currentModalEpId = null; persistNavState();
         };
         window.postEpisodeComment = async () => {
-            if(!user || !currentModalEpId) return; const input = $('ep-modal-comment-input'); const txt = input.value.trim(); if(!txt) return;
+            if(!user || !currentModalEpId || core.isManualEpisodeId(String(currentModalEpId))) return; const input = $('ep-modal-comment-input'); const txt = input.value.trim(); if(!txt) return;
             const cId = Date.now().toString();
             try {
                 await setDoc(doc(db, 'artifacts', firebaseConfig.appId, 'public', 'data', `ep_${currentModalEpId}_comments`, cId), {

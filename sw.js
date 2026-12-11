@@ -1,5 +1,5 @@
 /*
- * BingeTracker — service worker (Ronda 3).
+ * BingeTracker — service worker (Ronda 4).
  *
  * Estrategia NETWORK-FIRST para la navegación y los archivos locales:
  * se intenta la red primero y solo se usa la caché si no hay conexión.
@@ -9,10 +9,10 @@
  * CDN pasan siempre por la red y nunca se cachean datos ni autenticación.
  *
  * REGLA PARA CADA RONDA FUTURA: subir la versión de CACHE de abajo
- * (bingetracker-v4, v5...) y la marca APP_VERSION de app-core.js. Si no,
+ * (bingetracker-v5, v6...) y la marca APP_VERSION de app-core.js. Si no,
  * el móvil puede seguir sirviendo la versión anterior.
  */
-const CACHE = 'bingetracker-v3';
+const CACHE = 'bingetracker-v4';
 const LOCAL_FILES = ['./', './index.html', './app-core.js', './manifest.json', './BingeTracker.png'];
 
 self.addEventListener('install', (event) => {
