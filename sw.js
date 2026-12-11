@@ -1,5 +1,5 @@
 /*
- * BingeTracker — service worker (Ronda 5).
+ * BingeTracker — service worker (Ronda 6).
  *
  * Estrategia NETWORK-FIRST para la navegación y los archivos locales:
  * se intenta la red primero y solo se usa la caché si no hay conexión.
@@ -12,7 +12,7 @@
  * (bingetracker-v6, v7...) y la marca APP_VERSION de app-core.js. Si no,
  * el móvil puede seguir sirviendo la versión anterior.
  */
-const CACHE = 'bingetracker-v5';
+const CACHE = 'bingetracker-v6';
 const LOCAL_FILES = ['./', './index.html', './app-core.js', './manifest.json', './BingeTracker.png'];
 
 self.addEventListener('install', (event) => {

@@ -8,7 +8,7 @@
 (function (global) {
     'use strict';
 
-    var APP_VERSION = 'v5 · 11 dic 2026';
+    var APP_VERSION = 'v6 · 11 dic 2026';
     var NAV_VIEWS = ['dashboard', 'library', 'search', 'community', 'profile'];
     var LIBRARY_FILTERS = ['all', 'watching', 'planned', 'completed', 'dropped'];
     var LIBRARY_SORTS = ['name', 'progress', 'rating', 'episodes'];
@@ -400,11 +400,31 @@
 
     var REFRESH_INTERVAL_MS = 18 * 60 * 60 * 1000; // como mucho, cada 18 h por serie
 
-    function shouldRefreshShow(lastCheckedAt, now, force) {
+    // Ronda 6: marca de la auditoría completa de terminadas. La primera
+    // vez que corre la v6 hay que revisar TODAS las «completed» aunque su
+    // última comprobación sea reciente, porque la regla de la Ronda 5
+    // dejaba en terminadas las que ya tenían emitidos sin ver de antes.
+    var COMPLETED_AUDIT_VERSION = 'v6';
+
+    function needsCompletedAudit(status, stateEntry) {
+        return status === 'completed'
+            && !(stateEntry && stateEntry.completedAudit === COMPLETED_AUDIT_VERSION);
+    }
+
+    function shouldRefreshShow(lastCheckedAt, now, force, opts) {
         if (force) return true;
+        if (opts && needsCompletedAudit(opts.status, opts.stateEntry)) return true;
         var last = finiteNumber(lastCheckedAt, 0);
         var current = now instanceof Date ? now.getTime() : finiteNumber(now, Date.now());
         return !last || current - last >= REFRESH_INTERVAL_MS;
+    }
+
+    // Aviso discreto cuando terminadas vuelven a «viendo» (Ronda 6).
+    function backToWatchingMessage(names) {
+        var list = (Array.isArray(names) ? names : []).filter(Boolean);
+        if (!list.length) return '';
+        if (list.length === 1) return '«' + list[0] + '» ha vuelto a Viendo porque tiene episodios sin ver';
+        return list.length + ' series han vuelto a Viendo porque tienen episodios sin ver';
     }
 
     // Qué campos guardados hay que actualizar con los datos frescos de
@@ -425,17 +445,19 @@
         return { updates: updates, totalEpisodes: merged.length, mergedEpisodes: merged };
     }
 
-    // Ronda 5: una serie «terminada» a la que le salen episodios nuevos
-    // emitidos sin ver vuelve a «viendo». Regla, para no pisar decisiones
-    // manuales sin motivo:
+    // Ronda 5, corregida en la Ronda 6 a petición de Víctor: una serie
+    // «terminada» con episodios ya emitidos sin ver NO está terminada y
+    // vuelve a «viendo» directamente, sean nuevos o de antes. La regla
+    // de la Ronda 5 exigía novedad (episodio nuevo desde la última
+    // comprobación o total crecido) y dejaba en terminadas las que ya
+    // tenían emitidos sin ver.
     // - «dropped» (abandonada) nunca se resucita.
-    // - «completed» pasa a «watching» solo si hay episodios emitidos sin
-    //   ver Y hay motivo nuevo: alguno de esos episodios es nuevo desde la
-    //   última comprobación (freshEpisodeIds) o, si aún no había base de
-    //   comparación (freshEpisodeIds null), el total de episodios creció.
-    //   Si ya los vio todos, se queda terminada.
-    // - «planned» con progreso (algún episodio visto) y emitidos sin ver
-    //   pasa a «watching» con el mismo motivo; sin progreso se queda.
+    // - «completed» pasa a «watching» si hay al menos un episodio emitido
+    //   sin ver (TVMaze o manual), sin depender de novedad ni del total.
+    //   Si todos los emitidos están vistos se queda terminada, aunque
+    //   tenga episodios futuros anunciados: los futuros no cuentan.
+    // - «planned» con progreso sigue con la regla de la Ronda 5 (solo con
+    //   motivo nuevo); sin progreso se queda como está.
     // - El resto no cambia.
     function decideShowStatusAfterRefresh(input) {
         var data = input && typeof input === 'object' ? input : {};
@@ -463,12 +485,12 @@
             freshUnwatchedCount: freshUnwatched
         };
         if (status === 'dropped') { result.reason = 'abandonada-no-se-toca'; return result; }
-        if (!unwatchedAired.length || !hasNewReason) return result;
+        if (!unwatchedAired.length) return result;
         if (status === 'completed') {
             result.status = 'watching';
             result.changed = true;
-            result.reason = 'episodios-nuevos-tras-terminada';
-        } else if (status === 'planned' && watchedAired > 0) {
+            result.reason = 'terminada-con-emitidos-sin-ver';
+        } else if (status === 'planned' && watchedAired > 0 && hasNewReason) {
             result.status = 'watching';
             result.changed = true;
             result.reason = 'episodios-nuevos-con-progreso';
@@ -905,6 +927,9 @@
         migrateWatchedForSuperseded: migrateWatchedForSuperseded,
         findNewAiredEpisodes: findNewAiredEpisodes,
         shouldRefreshShow: shouldRefreshShow,
+        needsCompletedAudit: needsCompletedAudit,
+        backToWatchingMessage: backToWatchingMessage,
+        COMPLETED_AUDIT_VERSION: COMPLETED_AUDIT_VERSION,
         computeShowRefresh: computeShowRefresh,
         decideShowStatusAfterRefresh: decideShowStatusAfterRefresh,
         REFRESH_INTERVAL_MS: REFRESH_INTERVAL_MS,

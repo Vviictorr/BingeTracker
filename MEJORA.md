@@ -325,3 +325,42 @@ La restauración existía desde las Rondas 1–2, pero se borraba a sí misma al
 ### Pendiente de decisión de Víctor
 
 1. ¿Subir `mejora-v5` a GitHub como rama de prueba, o fusionarla en `main` para que le llegue a Pages y a la app instalada?
+
+## Ronda 6 — terminadas que no están terminadas, a «viendo» directamente
+
+Trabajo local en la rama `mejora-v6`, creada desde `origin/main` (Ronda 5 ya fusionada, PR #5). Sin push a GitHub, sin fusionar y sin tocar `main`.
+
+### Lo que reportó Víctor tras probar la v5
+
+«Quiero que también me compruebe a ver si en terminadas hay alguna que no esté terminada, ahora mismo las hay y me siguen apareciendo en terminadas» (y que vayan directamente a «viendo»).
+
+### Causa
+
+La regla de la Ronda 5 (`decideShowStatusAfterRefresh`) solo devolvía una terminada a «viendo» si el episodio sin ver era nuevo desde la última comprobación o el total de episodios había crecido, para no pisar decisiones manuales sin motivo. Las series que ya tenían episodios emitidos sin ver de antes no cumplían ninguna de las dos cosas y se quedaban en terminadas para siempre.
+
+### Qué cambia
+
+- **Comprobación completa:** en la actualización de datos (automática tras entrar, botón «Actualizar datos» y al abrir la ficha), cualquier serie en «terminada» con al menos un episodio ya emitido sin ver (de TVMaze o manual, fusionados como hasta ahora) pasa a «viendo» en la misma escritura de Firestore, sin depender de que el episodio sea nuevo ni de que el total crezca.
+- **Primera vez con la v6, revisión de todas las terminadas:** aunque su última comprobación sea reciente y la cadencia normal sea de 18 h por serie, la primera auditoría v6 las revisa todas (`needsCompletedAudit` + marca `completedAudit: 'v6'` en el estado de comprobación de `localStorage`, nunca en Firestore), para que se corrija nada más entrar sin pulsar nada. Solo se da por auditada una serie que era terminada al comprobarla y cuya comprobación tuvo éxito; si TVMaze falla, se reintenta en la siguiente entrada. Después, cadencia normal de 18 h.
+- **Lo que no se toca:** las abandonadas nunca se resucitan; una terminada al día (todos los emitidos vistos) se queda terminada aunque tenga episodios futuros anunciados, porque los futuros no cuentan como sin ver; «sin comenzar» conserva la regla de la Ronda 5.
+- **Aviso con conteo:** «3 series han vuelto a Viendo porque tienen episodios sin ver» (o con el nombre si es una sola), también al abrir la ficha de una que cambia.
+- **Reflejo inmediato:** biblioteca y dashboard se repintan agrupados al terminar la actualización, sin recargar; si estás dentro de la ficha de una que cambia, se actualiza el selector de estado en el sitio, sin reabrir la ficha ni perder el sitio ni el scroll.
+
+### Versión y datos
+
+- Caché del service worker subida a `bingetracker-v6` y marca visible en Perfil: «BingeTracker v6 · 11 dic 2026».
+- `firebaseConfig` idéntica a `main` (comprobado por hash, sin reproducirla). Sin colecciones, rutas ni campos nuevos: solo se escribe el `status` ya existente; la marca de auditoría vive en `localStorage`. Copia de seguridad sin cambios y compatible. Ninguna función quitada.
+
+### Archivos
+
+- `app-core.js` (`decideShowStatusAfterRefresh` sin exigencia de novedad para terminadas, `needsCompletedAudit`, `COMPLETED_AUDIT_VERSION`, `backToWatchingMessage`, `shouldRefreshShow` con opciones; `APP_VERSION` v6).
+- `index.html` (la actualización incluye las terminadas pendientes de auditoría v6 pese a la caché de 18 h, marca de auditoría solo si era terminada al comprobarla, aviso con conteo en biblioteca y ficha, marca v6).
+- `sw.js` (caché `bingetracker-v6`).
+- `MEJORA.md` (esta sección).
+
+### Pruebas
+
+- `node --check` OK en `app-core.js`, `sw.js` y los 3 scripts inline de `index.html`; sin ids duplicados (170 ids).
+- Servidor local: `/`, `/index.html`, `/app-core.js`, `/sw.js` y `/manifest.json` dan 200, y la raíz ya sirve la marca v6.
+- Lógica pura en Node: **21/21 pasadas** (terminada con emitidos sin ver antiguos vuelve a viendo, también sin base previa; terminada al día con futuros se queda; futuro sin ver no cuenta; abandonada no se toca; manual emitido sin ver cuenta y manual futuro no; primera comprobación v6 revisa terminadas con caché reciente y sin entrada previa; ya auditada respeta las 18 h y pasadas se revisa; viendo/abandonada con caché reciente no se fuerzan; aviso de una y de varias con conteo; «sin comenzar» conserva su regla; marca v6).
+- **No probado:** con la cuenta y biblioteca reales de Víctor (sin credenciales): que sus terminadas con episodios sin ver pasen a «Viendo» nada más entrar con la v6 queda para su prueba tras subir/fusionar o por ZIP. Cómo probarlo: entrar en la app y mirar el filtro «Viendo» de la biblioteca (debe salir el aviso con cuántas han vuelto), y comprobar que en «Terminadas» solo quedan las que están al día.
