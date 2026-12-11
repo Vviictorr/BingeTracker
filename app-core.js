@@ -8,7 +8,7 @@
 (function (global) {
     'use strict';
 
-    var APP_VERSION = 'v2 · 11 dic 2026';
+    var APP_VERSION = 'v3 · 11 dic 2026';
     var NAV_VIEWS = ['dashboard', 'library', 'search', 'community', 'profile'];
     var LIBRARY_FILTERS = ['all', 'watching', 'planned', 'completed', 'dropped'];
     var LIBRARY_SORTS = ['name', 'progress', 'rating', 'episodes'];
@@ -322,8 +322,20 @@
         });
     }
 
+    function getInstallState(input) {
+        var state = input && typeof input === 'object' ? input : {};
+        var displayMode = String(state.displayMode || '').toLowerCase();
+        if (state.standalone === true || displayMode === 'standalone' || displayMode === 'fullscreen' || displayMode === 'minimal-ui') {
+            return 'installed';
+        }
+        if (String(state.protocol || '').toLowerCase() === 'file:') return 'file';
+        if (state.hasPrompt === true) return 'ready';
+        return 'unavailable';
+    }
+
     var api = {
         APP_VERSION: APP_VERSION,
+        getInstallState: getInstallState,
         NAV_VIEWS: NAV_VIEWS,
         LIBRARY_FILTERS: LIBRARY_FILTERS,
         LIBRARY_SORTS: LIBRARY_SORTS,

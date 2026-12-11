@@ -137,3 +137,60 @@ Todo lo de la Ronda 1 y lo anterior: `index.html` sin 404, navegación persistid
 
 1. ¿Subir la rama `mejora-v2` a GitHub como rama de prueba, o fusionarla en `main` para que le llegue a la app instalada y a Pages?
 2. ¿Le vale la calidad de MyMemory para los episodios en japonés, o quiere que se mire otra opción si alguna traducción sale rara?
+
+---
+
+## Ronda 3 — instalarla como app independiente, sin barra del navegador
+
+Trabajo local en la rama `mejora-v3`, creada desde `origin/main` (Ronda 2 ya fusionada, PR #2). Sin push a GitHub, sin fusionar y sin tocar `main`.
+
+### Lo que pidió Víctor
+
+«Ahora al instalarme la app me lo pone con Brave o el navegador que se utilice, no se puede de manera que entre solo a la app».
+
+### Diagnóstico
+
+- El manifest ya declaraba `display: standalone`, `start_url: ./index.html` y `scope: ./`, pero sus dos iconos apuntaban a `BingeTracker.png` declarando 192×192 y 512×512 cuando el archivo real mide 2048×2048 y pesa 2,3 MB. Los tamaños declarados no coincidían con el archivo.
+- Antes de la Ronda 1 no había service worker, así que el navegador solo podía crear un acceso directo que abre en el navegador. Una instalación o acceso directo viejo no se convierte solo en app independiente: hay que borrarlo y volver a instalar.
+- Ya existía un botón de instalación en el dashboard, pero solo aparecía si llegaba `beforeinstallprompt`; el evento podía llegar antes de que el módulo principal terminara de cargar y perderse, y no había explicación si el navegador no ofrecía el instalador.
+
+### Qué se cambió
+
+- **Icono declarado con su tamaño real:** el manifest declara `BingeTracker.png` (2048×2048) con propósito `any` y también `maskable`; el logo ya lleva margen negro alrededor, dentro de la zona segura, así que Android no lo recorta mal. Nota: se generaron `icon-192.png`, `icon-512.png` y `maskable-512.png` en local, pero la vía de subida a GitHub disponible no admite archivos binarios nuevos, así que no van en el repo; el icono existente declarado con su tamaño verdadero cumple el criterio de instalación (≥144 px). Si algún día se suben por git, basta cambiar el manifest a esos archivos.
+- **Manifest completo:** `name`, `short_name`, `id`, `start_url`, `scope`, `display: standalone`, `display_override: ["standalone", "minimal-ui"]`, `background_color`, `theme_color`, `orientation: portrait`, `lang: "es"`, `categories: ["entertainment"]`, `description` e iconos con tamaños reales. Todo con rutas relativas.
+- **Botón «Instalar app» en Perfil:** nueva tarjeta que captura `beforeinstallprompt` desde el script temprano (antes de Firebase) y lanza el instalador nativo al pulsarlo. Si ya se está ejecutando instalada (`display-mode: standalone`/`fullscreen`/`minimal-ui` o `navigator.standalone`), el botón pasa a «App instalada» y se desactiva. Si el evento no está disponible, abre un modal que explica: menú del navegador → **«Instalar app»**, no «Añadir a pantalla de inicio» (eso solo crea un acceso directo que sigue abriéndose en el navegador); borrar antes cualquier acceso directo/instalación vieja; y probar Chrome si Brave sigue enseñando su interfaz. Si se abre el ZIP como `file://`, el botón explica que desde el archivo local no se puede instalar y que hay que abrir el enlace web. El botón del dashboard se conserva y usa la misma lógica.
+- **Service worker:** sigue network-first; los iconos nuevos entran en `LOCAL_FILES`. Caché subida a `bingetracker-v3` y marca visible en Perfil: «BingeTracker v3 · 11 dic 2026», como manda la regla de cada ronda. `APP_VERSION` en `app-core.js` también pasa a v3, y la lógica pura de estado de instalación (`getInstallState`: instalada / lista / archivo local / no disponible) vive en `app-core.js` para poder probarla en Node.
+
+### Pasos exactos para Víctor (tras fusionar esta ronda)
+
+1. Borra el acceso directo o la instalación vieja de BingeTracker que tengas en la pantalla de inicio (mantén pulsado su icono y elige quitar/desinstalar). Una instalación vieja no se convierte sola.
+2. Abre el enlace web de BingeTracker en **Chrome** (si Brave te sigue enseñando su interfaz, Chrome es el que mejor instala estas apps en Android; la app no puede obligar al navegador a cambiar su forma de instalar).
+3. Espera a que cargue y comprueba en Perfil que pone «BingeTracker v3 · 11 dic 2026». Si pone una versión anterior, cierra del todo y vuelve a abrir con conexión.
+4. En Perfil, pulsa **«Instalar app»**. Si el botón no lanza el instalador, abre el menú del navegador (tres puntos) y elige **«Instalar app»**. No elijas «Añadir a pantalla de inicio».
+5. Abre BingeTracker desde su icono nuevo: debe entrar a pantalla completa, sin la barra de Brave ni de ningún navegador. En Perfil, el botón debe decir «App instalada».
+
+### Datos y conservación
+
+No se ha tocado `firebaseConfig` (idéntica a `main`, comprobado por hash sin reproducirla), ni colecciones, rutas o campos existentes, incluido el campo opcional `language` de la Ronda 2. Se conserva todo lo de las rondas 1 y 2: navegación persistida con reapertura de serie/episodio/perfil, traducción sin Google con títulos de serie intactos, copia de seguridad completa, escapado XSS, dashboard, biblioteca, comunidad, perfil, detalle y comentarios.
+
+### Archivos
+
+- `manifest.json` (completo, iconos con tamaños reales).
+- `index.html` (metas de app instalable, tarjeta «Instalar app» en Perfil, captura temprana de `beforeinstallprompt`, lógica de instalación con ayuda modal, marca v3).
+- `app-core.js` (`getInstallState`, `APP_VERSION` v3).
+- `sw.js` (caché `bingetracker-v3`, iconos en `LOCAL_FILES`).
+- `MEJORA.md` (esta sección).
+
+### Pruebas
+
+- `node --check` OK en `app-core.js`, `sw.js` y en los 3 scripts inline no vacíos extraídos de `index.html`.
+- Servidor local: `/`, `/index.html`, `/manifest.json`, `/sw.js`, `/app-core.js` y `/BingeTracker.png` dan 200.
+- Manifest JSON válido; tamaño de icono declarado (2048×2048) comprobado contra el archivo real `BingeTracker.png`.
+- Lógica pura de instalación en Node: **7/7 pasadas** (standalone, `navigator.standalone`, minimal-ui, archivo local, evento listo, no disponible y entrada nula).
+- Sin ids duplicados (158 ids) y todos los `onclick` resuelven (29 funciones).
+- **No probado:** la instalación real en Android con Brave/Chrome ni el aspecto del icono maskable en el lanzador; queda pendiente de prueba manual por Víctor con los pasos de arriba, una vez fusionada la ronda. Tampoco login/Firestore reales (sin credenciales).
+
+### Pendiente de decisión de Víctor
+
+1. ¿Subir `mejora-v3` a GitHub como rama de prueba, o fusionarla en `main` para que le llegue a Pages y pueda reinstalarla como app?
+2. Si tras reinstalar desde Chrome sigue viéndose barra del navegador, decirnos qué navegador y qué opción exacta eligió («Instalar app» frente a «Añadir a pantalla de inicio») para afinar el diagnóstico.
